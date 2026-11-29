@@ -82,7 +82,7 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 
 ## Security
 
-- Passwords hashed with bcrypt; strength rules shared by browser and server (`js/password-rules.js`).
+- Passwords hashed with bcrypt; strength rules shared by browser and server (`public/js/password-rules.js`).
 - HttpOnly, SameSite session cookies; 5 failed logins lock an account for 15 minutes.
 - Every page and API route checks the session and role on the server; JSON-only API (CSRF defence).
 - Handover PIN compared in constant time, 5 wrong tries lock PIN entry for 15 minutes.
@@ -93,13 +93,19 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 
 ```
 server.js               Express app: pages, API mounting, background jobs
-server/config.js        All business rules (Trust Points, limits, windows, admin code)
-server/db.js            SQLite schema and demo data
-server/helpers.js       Sessions, guards, notifications, Trust Points, escrow ledger, uploads
-server/routes/          auth · tools · loans · disputes · reviews · account · admin
-js/app.js               App shell + shared UI (modals, uploads, chat, receipts, profiles)
-js/tools-ui.js          Listing cards and the booking form
-js/loans-ui.js          Booking cards and every workflow action
-js/pages/*.js           One script per page
-css/                    style.css (auth + theme) · dashboard.css (layout) · app.css (components)
+server/                 Back end
+  config.js             All business rules (Trust Points, limits, windows, admin code)
+  db.js                 SQLite schema and demo data
+  helpers.js            Sessions, guards, notifications, Trust Points, escrow ledger, uploads
+  routes/               auth · tools · loans · disputes · reviews · account · admin
+public/                 Front end (served to the browser)
+  *.html                One file per page
+  js/app.js             App shell + shared UI (modals, uploads, chat, receipts, profiles)
+  js/tools-ui.js        Listing cards and the booking form
+  js/loans-ui.js        Booking cards and every workflow action
+  js/pages/*.js         One script per page
+  css/                  style.css (auth + theme) · dashboard.css (layout) · app.css (components)
+tests/                  API and production-mode tests
 ```
+
+See **[CHEATSHEET.md](CHEATSHEET.md)** for what every file does.

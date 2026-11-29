@@ -8,7 +8,7 @@ const express = require('express');
 const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS, DEMO_USERS } = require('../db');
 const mailer  = require('../mailer');
-const PasswordRules = require('../../js/password-rules.js');
+const PasswordRules = require('../../public/js/password-rules.js');
 const {
   config, IS_PROD, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser,
   createSession, getSessionUser, notifyAdmins,

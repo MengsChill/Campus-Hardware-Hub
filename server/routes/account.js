@@ -6,7 +6,7 @@
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS } = require('../db');
-const PasswordRules = require('../../js/password-rules.js');
+const PasswordRules = require('../../public/js/password-rules.js');
 const {
   config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, cleanText, today, addDays, fail, handle, publicUser, ratingSummary, imageUrl,
   requireAuth, saveImage, deleteImage,
