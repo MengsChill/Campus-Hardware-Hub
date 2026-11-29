@@ -18,7 +18,7 @@ const { db } = require('../db');
 const {
   config, CATEGORIES, COMMITTED, OPEN, FINAL, sqlList, rm, sqlNow,
   cleanText, cleanMultiline, today, addDays, daysBetween, isDateStr, isDateTimeStr, now,
-  fail, handle, transaction, imageUrl, requireAuth, requireStudent, requireAdmin,
+  fail, handle, transaction, imageUrl, requireAuth, requireStudent, requireAdmin, isUserOnline, canRateInChat,
   notify, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll, saveImage,
 } = require('../helpers');
 
@@ -500,19 +500,58 @@ router.post('/:id/void', requireAdmin, (req, res) => {
 
 /* ── In-web chat ──────────────────────────────────── */
 function chatLoan(req) {
-  const row = db.prepare('SELECT id, borrower_id, owner_id, status FROM loans WHERE id = ?').get(Number(req.params.id));
+  const row = db.prepare(`SELECT id, borrower_id, owner_id, status, paid_at, handed_over_at, returned_at
+                          FROM loans WHERE id = ?`).get(Number(req.params.id));
   if (!row || (req.user.role !== 'admin' && ![row.borrower_id, row.owner_id].includes(req.user.id))) fail(404, 'Booking not found.');
   return row;
 }
 
+function chatRating(loan, userId) {
+  if (!canRateInChat(loan)) return null;
+
+  const review = db.prepare(`SELECT rating, removed FROM reviews
+                              WHERE loan_id = ? AND reviewer_id = ? AND target_type = 'user'`).get(loan.id, userId);
+  if (review?.removed) return null;
+  return { stars: review?.rating || 0 };
+}
+
 router.get('/:id/messages', requireAuth, (req, res) => {
   const row = chatLoan(req);
-  const after = Number(req.query.after) || 0;
+  const cursor = Number(req.query.after);
+  const after = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : 0;
   const messages = db.prepare(`SELECT m.id, m.body, m.created_at AS createdAt, m.sender_id AS senderId, u.full_name AS sender, u.avatar_path AS avatar
                                FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.loan_id = ? AND m.id > ? ORDER BY m.id LIMIT 200`).all(row.id, after)
     .map(m => ({ ...m, avatar: imageUrl(m.avatar), mine: m.senderId === req.user.id }));
-  if (req.user.role !== 'admin') db.prepare("UPDATE messages SET read_at = datetime('now') WHERE loan_id = ? AND sender_id != ? AND read_at IS NULL").run(row.id, req.user.id);
-  res.json({ messages, canSend: req.user.role !== 'admin' && !FINAL.includes(row.status) });
+
+  res.set('Cache-Control', 'no-store');
+  if (req.user.role === 'admin') {
+    return res.json({ messages, canSend: false, peer: null, lastReadId: 0, rating: null });
+  }
+
+  const otherId = req.user.id === row.borrower_id ? row.owner_id : row.borrower_id;
+  const other = db.prepare('SELECT full_name AS name FROM users WHERE id = ?').get(otherId);
+  const receipt = db.prepare(`SELECT MAX(id) AS lastReadId FROM messages
+                               WHERE loan_id = ? AND sender_id = ? AND read_at IS NOT NULL`).get(row.id, req.user.id);
+  res.json({
+    messages,
+    canSend: !FINAL.includes(row.status),
+    peer: { name: other.name, online: isUserOnline(otherId) },
+    lastReadId: receipt.lastReadId || 0,
+    rating: chatRating(row, req.user.id),
+  });
+});
+
+router.post('/:id/messages/read', requireStudent, (req, res) => {
+  const loan = chatLoan(req);
+  const throughId = Number(req.body?.throughId);
+  if (!Number.isSafeInteger(throughId) || throughId < 1) fail(400, 'Choose a message from this chat.');
+  const message = db.prepare('SELECT id FROM messages WHERE loan_id = ? AND id = ?').get(loan.id, throughId);
+  if (!message) fail(400, 'Choose a message from this chat.');
+
+  // Only acknowledge the other person's messages, up to the one shown on screen.
+  db.prepare(`UPDATE messages SET read_at = datetime('now')
+               WHERE loan_id = ? AND id <= ? AND sender_id != ? AND read_at IS NULL`).run(loan.id, throughId, req.user.id);
+  res.json({ throughId });
 });
 
 router.post('/:id/messages', requireStudent, (req, res) => {

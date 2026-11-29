@@ -6,6 +6,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 const fs   = require('node:fs');
 const os   = require('node:os');
 const path = require('node:path');
@@ -25,8 +26,12 @@ before(async () => {
     child.once('exit', code => reject(new Error(`server exited with ${code}`)));
   });
 });
-after(() => {
-  child.kill();
+after(async () => {
+  if (child && child.exitCode === null && child.signalCode === null) {
+    const stopped = once(child, 'exit');
+    child.kill();
+    await stopped;
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 

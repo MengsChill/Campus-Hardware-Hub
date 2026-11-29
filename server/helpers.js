@@ -96,7 +96,26 @@ function publicUser(row) {
   };
 }
 
+function canRateInChat(loan) {
+  // Payment and pickup must both have happened, and the return must be settled.
+  return loan.status === 'completed' && !!loan.paid_at && !!loan.handed_over_at && !!loan.returned_at;
+}
+
 /* ── Sessions ─────────────────────────────────────── */
+// The site checks its notification count every 30 seconds while visible.
+const ONLINE_FOR = 75_000;
+const lastActive = new Map();
+
+function isUserOnline(userId) {
+  return (lastActive.get(userId) || 0) > now() - ONLINE_FOR;
+}
+
+setInterval(() => {
+  for (const userId of lastActive.keys()) {
+    if (!isUserOnline(userId)) lastActive.delete(userId);
+  }
+}, ONLINE_FOR).unref();
+
 function createSession(res, userId, remember) {
   const token  = crypto.randomBytes(32).toString('base64url');
   const maxAge = remember ? REMEMBER_DAYS * 24 * 3600 * 1000 : SESSION_HOURS * 3600 * 1000;
@@ -122,6 +141,7 @@ function requireAuth(req, res, next) {
   const user = getSessionUser(req);
   if (!user) return res.status(401).json({ error: 'Please sign in to continue.' });
   req.user = user;
+  if (user.role === 'student') lastActive.set(user.id, now());
   next();
 }
 function requireAdmin(req, res, next) {
@@ -220,8 +240,8 @@ module.exports = {
   config, IS_PROD, SESSION_COOKIE, UPLOAD_DIR, CATEGORIES, CONDITIONS, PROGRAMMES,
   COMMITTED, OPEN, FINAL, sqlList,
   sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, sqlNow, today, addDays, daysBetween, isDateStr, isDateTimeStr,
-  HttpError, fail, handle, transaction, ratingSummary, publicUser,
-  createSession, getSessionUser, requireAuth, requireAdmin, requireStudent,
+  HttpError, fail, handle, transaction, ratingSummary, publicUser, canRateInChat,
+  createSession, getSessionUser, requireAuth, requireAdmin, requireStudent, isUserOnline,
   notify, notifyAdmins, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll,
   saveImage, deleteImage, imageUrl,
 };

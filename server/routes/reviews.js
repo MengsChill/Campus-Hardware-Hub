@@ -6,7 +6,7 @@ const express = require('express');
 const { db } = require('../db');
 const {
   config, cleanMultiline, cleanText, fail, imageUrl, transaction, ratingSummary,
-  requireAuth, requireStudent, requireAdmin, notify, adjustTrust,
+  requireAuth, requireStudent, requireAdmin, notify, adjustTrust, canRateInChat,
 } = require('../helpers');
 
 const router = express.Router();
@@ -57,7 +57,11 @@ router.post('/', requireStudent, (req, res) => {
   if (!loan || ![loan.borrower_id, loan.owner_id].includes(req.user.id)) fail(404, 'Booking not found.');
   if (loan.status !== 'completed') fail(409, 'You can rate a booking after it is completed.');
 
+  const fromChat = req.body?.fromChat === true;
   const targetType = req.body?.targetType === 'tool' ? 'tool' : 'user';
+  if (fromChat && (!canRateInChat(loan) || targetType !== 'user')) {
+    fail(409, 'Chat ratings are available after the item is returned and the booking is complete.');
+  }
   const isBorrower = req.user.id === loan.borrower_id;
   if (targetType === 'tool' && !isBorrower) fail(400, 'Only the borrower can rate the hardware.');
   const rating = Number(req.body?.rating);
@@ -66,6 +70,7 @@ router.post('/', requireStudent, (req, res) => {
   const targetUser = isBorrower ? loan.owner_id : loan.borrower_id;
 
   const existing = db.prepare('SELECT * FROM reviews WHERE loan_id = ? AND reviewer_id = ? AND target_type = ?').get(loan.id, req.user.id, targetType);
+  if (fromChat && existing) fail(409, 'You already rated this booking.');
   if (existing?.removed) fail(409, 'This review was removed by an admin and cannot be edited.');
   if (existing && editableUntil(existing.created_at) <= new Date()) fail(409, `Reviews can only be edited within ${config.REVIEW_EDIT_DAYS} days.`);
 

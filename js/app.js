@@ -563,52 +563,13 @@ const App = (() => {
   }
 
   /* ── Booking chat (Module 3) ────────────────────── */
-  function openChat(loanId, title) {
-    let lastId = 0;
-    let timer;
-    const m = modal({
-      title: title || 'Chat', icon: 'fa-comments',
-      body: `<div class="chat-log" id="chatLog">${loading()}</div>`,
-      footer: `<form class="chat-form" id="chatForm"><input class="form-control" id="chatInput" maxlength="1000" placeholder="Discuss the handover time and place…" autocomplete="off" />
-               <button type="submit" class="btn-primary"><i class="fa-solid fa-paper-plane"></i></button></form>`,
-      onClose: () => { clearInterval(timer); refreshCounts(); },
-    });
-    const log = m.el.querySelector('#chatLog');
-    const form = m.el.querySelector('#chatForm');
-    let first = true;
-
-    async function poll() {
-      try {
-        const { messages, canSend } = await api(`/api/loans/${loanId}/messages?after=${lastId}`);
-        if (first) {
-          log.innerHTML = messages.length ? '' : '<p class="chat-empty">No messages yet. Say hi and agree on the handover details.</p>';
-          first = false;
-          form.querySelectorAll('input, button').forEach(el => { el.disabled = !canSend; });
-          if (!canSend) form.querySelector('input').placeholder = currentUser.role === 'admin' ? 'Admins can read but not send messages.' : 'This booking is closed – chat is read-only.';
-        }
-        if (messages.length) {
-          log.querySelector('.chat-empty')?.remove();
-          log.insertAdjacentHTML('beforeend', messages.map(msg => `
-            <div class="chat-msg ${msg.mine ? 'mine' : ''}">
-              ${msg.mine ? '' : avatar({ name: msg.sender, avatar: msg.avatar }, 'sm')}
-              <div><div class="chat-bubble">${esc(msg.body)}</div><div class="chat-meta">${msg.mine ? '' : esc(msg.sender) + ' · '}${fmtDateTime(msg.createdAt)}</div></div>
-            </div>`).join(''));
-          lastId = messages[messages.length - 1].id;
-          log.scrollTop = log.scrollHeight;
-        }
-      } catch { /* keep polling */ }
+  async function openChat(loanId, title) {
+    try {
+      const { openBookingChat } = await import('./chat.js');
+      openBookingChat(App, loanId, title, showToast);
+    } catch {
+      showToast('The chat could not open. Please try again.', 'error');
     }
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      const input = form.querySelector('input');
-      const body = input.value.trim();
-      if (!body) return;
-      input.value = '';
-      try { await api(`/api/loans/${loanId}/messages`, { body }); poll(); }
-      catch (err) { showToast(err.message, 'error'); input.value = body; }
-    });
-    poll();
-    timer = setInterval(poll, 4000);
   }
 
   /* ── Loan detail & receipt ──────────────────────── */
