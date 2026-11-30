@@ -81,7 +81,6 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 
 | Page | Who | Script | Function |
 |------|-----|--------|----------|
-| `index.html` | Public | – (uses `landing.css`) | Landing page for signed-out visitors |
 | `login.html` | Public | `js/auth.js` | Sign in, forgot password, demo sign-in buttons |
 | `register.html` | Public | `js/register.js` | Create a student or admin account |
 | `dashboard.html` | All | `js/dashboard.js` | Home after login: stats and recent activity |
@@ -121,7 +120,6 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | `style.css` | Base theme (colours, fonts, buttons, forms) + login/register page styles |
 | `dashboard.css` | Signed-in layout: sidebar, top bar, dashboard cards |
 | `app.css` | Components for app pages: page headers, tables, badges, cards, modals |
-| `landing.css` | Landing page (`index.html`) only |
 
 ## Tests – `tests/`
 

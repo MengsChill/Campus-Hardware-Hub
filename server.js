@@ -87,8 +87,8 @@ const guardPage = role => (req, res, next) => {
   next();
 };
 
-// Signed out → landing page; signed in → straight to the dashboard.
-app.get(['/', '/index.html'], redirectIfSignedIn, sendPage('index.html'));
+// The site address opens the sign-in page (or the dashboard if already signed in).
+app.get(['/', '/index.html'], (req, res) => res.redirect(getSessionUser(req) ? '/dashboard.html' : '/login.html'));
 app.get('/login.html',    redirectIfSignedIn, sendPage('login.html'));
 app.get('/register.html', redirectIfSignedIn, sendPage('register.html'));
 SHARED_PAGES.forEach(p  => app.get(`/${p}.html`, guardPage(null),      sendPage(`${p}.html`)));

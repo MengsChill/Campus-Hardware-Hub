@@ -246,8 +246,16 @@ test('sign-in config and password reset outside production', async () => {
   assert.match(body.devCode, /^\d{6}$/);
 });
 
-test('visitors see the landing page', async () => {
+test('the site address opens sign-in, or the dashboard when signed in', async () => {
   const visitor = await fetch(base + '/', { redirect: 'manual' });
-  assert.equal(visitor.status, 200);
-  assert.match(await visitor.text(), /How a rental works/);
+  assert.equal(visitor.status, 302);
+  assert.equal(visitor.headers.get('location'), '/login.html');
+
+  const login = await fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'ahmad@student.tarc.edu.my', password: 'Borrow#Tools26' }),
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const member = await fetch(base + '/', { redirect: 'manual', headers: { Cookie: cookie } });
+  assert.equal(member.headers.get('location'), '/dashboard.html');
 });
