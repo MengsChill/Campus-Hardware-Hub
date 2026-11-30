@@ -16,10 +16,12 @@ delete process.env.NODE_ENV;
 delete process.env.SMTP_HOST;
 
 const app = require('../server');
+const { db } = require('../server/db');
 
 let server, base;
-after(() => {
-  server.close();
+after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve));
+  db.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -81,6 +83,36 @@ async function book(days = 2) {
 
 test('full rental: escrow holds, PIN releases the fee, inspection refunds the deposit', async () => {
   const loan = await book(2);
+  const chatUrl = `/api/loans/${loan.id}/messages`;
+  const contactsUrl = '/api/loans/chat-contacts';
+  const chatRating = { loanId: loan.id, targetType: 'user', rating: 3, fromChat: true };
+  assert.equal((await borrower(chatUrl)).data.rating, null, 'unpaid bookings cannot be rated in chat');
+  const borrowerThreads = (await borrower(contactsUrl)).data.threads;
+  assert.equal(borrowerThreads.find(thread => thread.id === loan.id).peer.name, 'Sara Wong');
+  assert.equal((await lender(contactsUrl)).data.threads.some(thread => thread.id === loan.id), false);
+  assert.equal((await admin(contactsUrl)).status, 403);
+  const hello = await borrower(chatUrl, { body: 'Hi Sara!' });
+  const followUp = await borrower(chatUrl, { body: 'See you at the handover.' });
+  assert.equal(hello.status, 201);
+  assert.equal(followUp.status, 201);
+  const lenderThread = (await lender(contactsUrl)).data.threads.find(thread => thread.id === loan.id);
+  assert.equal(lenderThread.peer.name, 'Ahmad Ridhwan');
+  assert.equal(lenderThread.unread, 2);
+  const lenderChat = (await lender(chatUrl)).data;
+  assert.equal(lenderChat.peer.online, true);
+  assert.equal(lenderChat.messages.find(m => m.id === hello.data.id).createdAt.length, 19);
+  assert.equal((await admin(chatUrl)).data.peer, null, 'admin view has no participant presence');
+  assert.equal((await admin(`${chatUrl}/read`, { throughId: hello.data.id })).status, 403);
+  assert.equal((await borrower(chatUrl)).data.lastReadId, 0, 'fetching messages does not mark them read');
+  const firstRead = await lender(`${chatUrl}/read`, { throughId: hello.data.id });
+  assert.equal(firstRead.status, 200);
+  assert.equal(firstRead.data.unread, 1);
+  const receiptOnly = (await borrower(`${chatUrl}?after=${followUp.data.id}`)).data;
+  assert.deepEqual(receiptOnly.messages, []);
+  assert.equal(receiptOnly.lastReadId, hello.data.id, 'only displayed messages were acknowledged');
+  assert.equal((await lender(`${chatUrl}/read`, { throughId: followUp.data.id })).status, 200);
+  assert.equal((await borrower(chatUrl)).data.lastReadId, followUp.data.id);
+
   const rental = tool.dailyRate * 2;
 
   const paid = await borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD });
@@ -104,6 +136,8 @@ test('full rental: escrow holds, PIN releases the fee, inspection refunds the de
 
   const before = (await borrower('/api/auth/me')).data.user.trustPoints;
   assert.equal((await borrower(`/api/loans/${loan.id}/return`, { photo: PHOTO })).status, 200);
+  assert.equal((await borrower(chatUrl)).data.rating, null, 'a return awaiting inspection cannot be rated');
+  assert.equal((await borrower('/api/reviews', chatRating)).status, 409);
   assert.equal((await lender(`/api/loans/${loan.id}/inspect`, {})).status, 200);
   ({ data: { loan: l } } = await borrower(`/api/loans/${loan.id}`));
   assert.equal(l.status, 'completed');
@@ -111,6 +145,14 @@ test('full rental: escrow holds, PIN releases the fee, inspection refunds the de
   const refund = l.transactions?.find(t => t.type === 'refund');
   if (refund) assert.equal(refund.amount, tool.deposit);
   assert.equal((await borrower('/api/auth/me')).data.user.trustPoints, before + 2, '+2 Trust Points for an on-time return');
+
+  const completedChat = (await borrower(chatUrl)).data;
+  assert.equal(completedChat.canSend, false, 'completed booking keeps its chat history');
+  assert.deepEqual(completedChat.rating, { stars: 0 });
+  assert.equal((await borrower('/api/reviews', chatRating)).status, 200);
+  assert.deepEqual((await borrower(chatUrl)).data.rating, { stars: 3 });
+  assert.deepEqual((await lender(chatUrl)).data.rating, { stars: 0 }, 'each participant rates independently');
+  assert.equal((await borrower('/api/reviews', chatRating)).status, 409, 'duplicate chat submission cannot overwrite a rating');
 });
 
 test('declined card leaves the booking unpaid', async () => {

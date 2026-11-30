@@ -70,7 +70,7 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | `auth.js` | `/api/auth` | 1 | Register, login (with lockout), logout, current user, forgot / reset password |
 | `account.js` | `/api/me`, `/api/users` | 1 | View/edit profile, avatar, change password, deactivate account, notifications, sidebar badge counts, dashboard data, public profiles |
 | `tools.js` | `/api/tools` | 2 | Listings: categories/meta, search & filter, view one, add, edit, change status (available / maintenance), remove |
-| `loans.js` | `/api/loans` | 3 & 4 | Bookings: create, pay, accept, counter-offer, decline, cancel, PIN handover, return, inspect, admin void, in-booking chat, background jobs (expiry, reminders) |
+| `loans.js` | `/api/loans` | 3 & 4 | Bookings: create, pay, accept, counter-offer, decline, cancel, PIN handover, return, inspect, admin void, in-booking chat + chat inbox, background jobs (expiry, reminders) |
 | `disputes.js` | `/api/disputes` | 5 | File a damage claim, add statements/evidence, admin resolve / dismiss / settle |
 | `reviews.js` | `/api/reviews` | 6 | List reviews, write/edit a review, admin hide or delete reviews |
 | `admin.js` | `/api/admin` | Admin | Manage users (flag review, suspend, change role) and reports/statistics |
@@ -94,6 +94,7 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | `my-loans.html` | Student | `js/pages/my-loans.js` | My Bookings: items I'm renting (borrower side) |
 | `checkout.html` | Student | `js/pages/checkout.js` | Simulated payment gateway (test cards only) |
 | `history.html` | Student | `js/pages/history.js` | Finished bookings and writing reviews |
+| `chat.html` | Student | `js/pages/chat.js` | Chat inbox: every booking conversation in one place, online status, rate the other person after a completed booking |
 | `manage-tools.html` | Admin | `js/pages/manage-tools.js` | Moderate / remove any listing |
 | `manage-users.html` | Admin | `js/pages/manage-users.js` | Review flagged users, suspend, roles, Trust Points |
 | `bookings.html` | Admin | `js/pages/bookings.js` | Oversee all bookings, void meetups that never happened |
@@ -110,6 +111,7 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | `dashboard.js` | Dashboard page: loads live stats and the activity feed |
 | `tools-ui.js` | Listing cards + listing-detail popup (photos, specs, reviews, booking form → checkout) |
 | `loans-ui.js` | Booking cards + every booking action button (pay, accept, counter, cancel, PIN, return, inspect, dispute, review, chat, receipt) |
+| `chat.js` | The booking chat window (messages, polling, sending), opened from booking cards and the Chat page |
 | `pages/*.js` | One script per page – see the Pages table above |
 
 ### Styles (`public/css/`)
