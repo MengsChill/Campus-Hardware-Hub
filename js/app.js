@@ -14,6 +14,7 @@ const App = (() => {
       { section: 'Main' },
       { page: 'dashboard',     icon: 'fa-gauge-high',        label: 'Dashboard' },
       { page: 'catalog',       icon: 'fa-magnifying-glass',  label: 'Browse Hardware' },
+      { page: 'chat',           icon: 'fa-comments',          label: 'Chat' },
       { section: 'Lending' },
       { page: 'my-tools',      icon: 'fa-toolbox',           label: 'My Listings' },
       { page: 'requests',      icon: 'fa-inbox',             label: 'Lending Requests', badge: 'incoming' },
@@ -44,12 +45,12 @@ const App = (() => {
   // Pages shown as quick-switch tabs in the top header.
   // Short labels keep the strip on one line; the full name shows on hover.
   const QUICK = {
-    student: ['dashboard', 'catalog', 'my-loans', 'my-tools', 'requests', 'notifications'],
+    student: ['dashboard', 'catalog', 'chat', 'my-loans', 'my-tools', 'requests', 'notifications'],
     admin:   ['dashboard', 'catalog', 'manage-users', 'manage-tools', 'bookings', 'disputes', 'reports'],
   };
   const QUICK_LABEL = {
     catalog: 'Browse', 'my-loans': 'Bookings', 'my-tools': 'Listings', requests: 'Requests',
-    notifications: 'Alerts', 'manage-users': 'Users', 'manage-tools': 'Listings', bookings: 'Bookings',
+    notifications: 'Notification', 'manage-users': 'Users', 'manage-tools': 'Listings', bookings: 'Bookings',
   };
 
   /* ── Formatting helpers ─────────────────────────── */

@@ -801,6 +801,7 @@
   .quick-tab { padding: 0 12px; }
   .quick-tab i { display: inline-block; }
   .quick-tab span:not(.nav-count) { display: none; }
+  .quick-tab[href="chat.html"] span:not(.nav-count) { display: inline; }
 }
 @media (max-width: 600px) {
   .page-body { padding: 16px; gap: 16px; }
