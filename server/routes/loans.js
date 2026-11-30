@@ -41,6 +41,8 @@ const loanRef = id => 'BK-' + String(id).padStart(5, '0');
 const localDate = sqlDateTime => new Date(sqlDateTime.replace(' ', 'T') + 'Z').toLocaleDateString('en-CA');
 const isOverdue = row => row.status === 'active' && row.end_date < today();
 const getLoanRow = id => db.prepare(`${LOAN_SELECT} WHERE l.id = ?`).get(Number(id));
+const unreadMessages = (loanId, userId) =>
+  db.prepare('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id != ? AND read_at IS NULL').get(loanId, userId).n;
 
 function serializeLoan(row, viewer) {
   const isBorrower = viewer.id === row.borrower_id;
@@ -62,7 +64,7 @@ function serializeLoan(row, viewer) {
   const pending = row.status === 'pending';
   const myTurn = pending && row.awaiting === myRole;
   const disputeOpen = row.dispute_status === 'open';
-  const unread = isAdmin ? 0 : db.prepare('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id != ? AND read_at IS NULL').get(row.id, viewer.id).n;
+  const unread = isAdmin ? 0 : unreadMessages(row.id, viewer.id);
 
   return {
     id: row.id,
@@ -218,6 +220,39 @@ router.get('/', requireAuth, (req, res) => {
 
   const rows = db.prepare(`${LOAN_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.updated_at DESC, l.id DESC LIMIT 300`).all(...params);
   res.json({ loans: rows.map(row => serializeLoan(row, req.user)) });
+});
+
+router.get('/chat-contacts', requireStudent, (req, res) => {
+  // A lender only sees unpaid bookings here after a chat has started.
+  const rows = db.prepare(`
+    SELECT l.id, l.status, t.name AS itemName,
+           p.id AS peerId, p.full_name AS peerName, p.avatar_path AS peerAvatar,
+           (SELECT COUNT(*) FROM messages m
+            WHERE m.loan_id = l.id AND m.sender_id != $viewer AND m.read_at IS NULL) AS unread
+    FROM loans l
+    JOIN tools t ON t.id = l.tool_id
+    JOIN users p ON p.id = CASE WHEN l.borrower_id = $viewer THEN l.owner_id ELSE l.borrower_id END
+    WHERE l.borrower_id = $viewer OR (
+      l.owner_id = $viewer AND (l.status != 'awaiting_payment' OR
+        EXISTS (SELECT 1 FROM messages m WHERE m.loan_id = l.id))
+    )
+    ORDER BY MAX(l.updated_at, COALESCE(
+      (SELECT m.created_at FROM messages m WHERE m.loan_id = l.id ORDER BY m.id DESC LIMIT 1),
+      l.updated_at
+    )) DESC, l.id DESC
+  `).all({ $viewer: req.user.id });
+
+  res.set('Cache-Control', 'no-store').json({
+    threads: rows.map(row => ({
+      id: row.id,
+      ref: loanRef(row.id),
+      itemName: row.itemName,
+      status: row.status,
+      canSend: !FINAL.includes(row.status),
+      unread: row.unread,
+      peer: { id: row.peerId, name: row.peerName, avatar: imageUrl(row.peerAvatar) },
+    })),
+  });
 });
 
 router.get('/eligibility', requireStudent, (req, res) => {
@@ -551,7 +586,7 @@ router.post('/:id/messages/read', requireStudent, (req, res) => {
   // Only acknowledge the other person's messages, up to the one shown on screen.
   db.prepare(`UPDATE messages SET read_at = datetime('now')
                WHERE loan_id = ? AND id <= ? AND sender_id != ? AND read_at IS NULL`).run(loan.id, throughId, req.user.id);
-  res.json({ throughId });
+  res.json({ throughId, unread: unreadMessages(loan.id, req.user.id) });
 });
 
 router.post('/:id/messages', requireStudent, (req, res) => {
@@ -563,7 +598,10 @@ router.post('/:id/messages', requireStudent, (req, res) => {
   // Notify at most once per conversation until the other person opens it.
   const other = req.user.id === row.borrower_id ? row.owner_id : row.borrower_id;
   const unreadBefore = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id = ? AND read_at IS NULL AND id != ?').get(row.id, req.user.id, id).n;
-  if (!unreadBefore) notify(other, 'New message', `${req.user.full_name}: ${body.slice(0, 80)}${body.length > 80 ? '…' : ''}`, 'fa-comments', other === row.owner_id ? 'requests.html' : 'my-loans.html');
+  if (!unreadBefore) {
+    notify(other, 'New message', `${req.user.full_name}: ${body.slice(0, 80)}${body.length > 80 ? '…' : ''}`,
+      'fa-comments', `chat.html?person=${req.user.id}&booking=${row.id}`);
+  }
   res.status(201).json({ id });
 });
 

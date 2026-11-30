@@ -71,7 +71,7 @@ app.use('/uploads', (req, res, next) => (getSessionUser(req) ? next() : res.stat
 /* ── Pages ────────────────────────────────────────── */
 const sendPage = name => (req, res) => res.sendFile(path.join(ROOT, name));
 
-const STUDENT_PAGES = ['my-tools', 'requests', 'my-loans', 'history', 'checkout'];
+const STUDENT_PAGES = ['my-tools', 'requests', 'my-loans', 'history', 'checkout', 'chat'];
 const ADMIN_PAGES   = ['manage-tools', 'manage-users', 'bookings', 'reports'];
 const SHARED_PAGES  = ['dashboard', 'catalog', 'disputes', 'notifications', 'profile'];
 

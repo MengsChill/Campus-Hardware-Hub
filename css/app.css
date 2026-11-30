@@ -836,6 +836,56 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 .chat-form { display: flex; gap: 8px; width: 100%; }
 .chat-form .btn-primary { padding: 10px 16px; }
 
+/* Chat page: contacts on the left and the selected booking on the right. */
+.chat-inbox {
+  display: grid;
+  grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+  min-height: 480px;
+  overflow: hidden;
+}
+.chat-inbox.has-conversation { height: clamp(410px, calc(100dvh - 245px), 680px); min-height: 0; }
+.chat-inbox [hidden] { display: none; }
+.chat-inbox-contacts { display: flex; flex-direction: column; min-height: 0; padding: 20px 12px; border-right: 1px solid var(--gray-100); }
+.chat-inbox-contacts h2 { margin: 0 10px 12px; font-size: 15px; }
+.chat-inbox-contacts > p { margin: 12px 10px; font-size: 13px; }
+.chat-contact-list { list-style: none; display: grid; gap: 4px; max-height: min(65vh, 540px); overflow-y: auto; }
+.chat-contact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--gray-900);
+  font-size: 14px;
+  text-decoration: none;
+}
+.chat-contact:hover, .chat-contact[aria-current] { color: var(--blue-primary); background: var(--gray-100); }
+.chat-contact-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chat-inbox-conversation, .chat-inbox-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.chat-inbox-thread { flex: 1; }
+.chat-inbox-empty { margin: auto; padding: 20px; text-align: center; color: var(--gray-600); }
+.chat-inbox-thread-header { flex: none; padding: 16px 20px; border-bottom: 1px solid var(--gray-100); }
+.chat-inbox-thread-header h2 { margin-bottom: 3px; font-size: 17px; overflow-wrap: anywhere; }
+.chat-inbox-thread-header h2:focus { outline: none; }
+.chat-inbox-thread-header p { font-size: 13px; }
+.chat-booking-choice { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.chat-booking-choice select { min-width: 0; max-width: 420px; }
+.chat-thread-body { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; padding: 16px 20px; }
+.chat-thread-body .chat-log { flex: 1; }
+.chat-thread-footer { flex: none; padding: 12px 20px; border-top: 1px solid var(--gray-100); background: var(--gray-50); }
+.chat-thread-footer input { min-width: 0; }
+.chat-back { display: none; }
+
+@media (max-width: 700px) {
+  .chat-inbox { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .chat-inbox-contacts { border-right: 0; }
+  .chat-inbox:not(.has-conversation) .chat-inbox-conversation,
+  .chat-inbox.has-conversation .chat-inbox-contacts { display: none; }
+  .chat-back { display: inline-block; padding: 5px 0; color: var(--blue-primary); font-size: 13px; }
+  .chat-thread-body, .chat-thread-footer, .chat-inbox-thread-header { padding-left: 14px; padding-right: 14px; }
+}
+
 /* Cost, ledger, receipt */
 .cost-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cost-table td { padding: 7px 0; border-bottom: 1px solid var(--gray-100); color: var(--gray-700); }

@@ -1,20 +1,6 @@
-/* Booking chat: layout, message updates, read receipts, and the rating card. */
-export function openBookingChat(App, loanId, title, toast) {
-  const messagesUrl = `/api/loans/${loanId}/messages`;
-  let lastMessageId = 0;
-  let lastAcknowledgedId = 0;
-  let hasLoaded = false;
-  let polling = false;
-  let markingRead = false;
-  let canSend = false;
-  let sending = false;
-  let selectedStars = 0;
-  let savedStars = 0;
-
-  const chat = App.modal({
-    title: title || 'Chat',
-    size: 'chat-dialog',
-    body: `
+/* The booking card and the Chat page share the same conversation UI. */
+function chatBody(App) {
+  return `
       <div class="chat-presence" role="status" hidden>
         <span class="chat-status-dot" aria-hidden="true"></span>
         <span data-peer-status></span>
@@ -31,29 +17,59 @@ export function openBookingChat(App, loanId, title, toast) {
         </form>
         <p class="chat-rating-saved" role="status" hidden></p>
       </section>
-      <div class="chat-log" role="log" aria-label="Booking messages">${App.loading()}</div>`,
-    footer: `
-      <form class="chat-form">
-        <input class="form-control" maxlength="1000" autocomplete="off" aria-label="Message"
-               placeholder="Loading chat…" disabled />
-        <button type="submit" class="btn-primary" aria-label="Send message" disabled>
-          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
-        </button>
-      </form>`,
+      <div class="chat-log" role="log" aria-label="Booking messages">${App.loading()}</div>`;
+}
+
+const chatFooter = `
+  <form class="chat-form">
+    <input class="form-control" maxlength="1000" autocomplete="off" aria-label="Message"
+           placeholder="Loading chat…" disabled />
+    <button type="submit" class="btn-primary" aria-label="Send message" disabled>
+      <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+    </button>
+  </form>`;
+
+export function openBookingChat(App, loanId, title, toast) {
+  let stop;
+  const chat = App.modal({
+    title: title || 'Chat',
+    size: 'chat-dialog',
+    body: chatBody(App),
+    footer: chatFooter,
     onClose() {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', loadMessages);
+      stop?.();
       App.refreshCounts();
     },
   });
+  stop = bindBookingChat(App, chat.el, loanId, toast);
+}
 
-  const presence = chat.el.querySelector('.chat-presence');
+export function mountBookingChat(App, root, loanId, toast, onRead) {
+  root.innerHTML = `
+    <div class="chat-thread-body">${chatBody(App)}</div>
+    <div class="chat-thread-footer">${chatFooter}</div>`;
+  bindBookingChat(App, root, loanId, toast, onRead);
+}
+
+function bindBookingChat(App, root, loanId, toast, onRead) {
+  const messagesUrl = `/api/loans/${loanId}/messages`;
+  let lastMessageId = 0;
+  let lastAcknowledgedId = 0;
+  let hasLoaded = false;
+  let polling = false;
+  let markingRead = false;
+  let canSend = false;
+  let sending = false;
+  let selectedStars = 0;
+  let savedStars = 0;
+
+  const presence = root.querySelector('.chat-presence');
   const peerStatus = presence.querySelector('[data-peer-status]');
-  const log = chat.el.querySelector('.chat-log');
-  const messageForm = chat.el.querySelector('.chat-form');
+  const log = root.querySelector('.chat-log');
+  const messageForm = root.querySelector('.chat-form');
   const messageInput = messageForm.querySelector('input');
   const sendButton = messageForm.querySelector('button');
-  const ratingCard = chat.el.querySelector('.chat-rating');
+  const ratingCard = root.querySelector('.chat-rating');
   const ratingForm = ratingCard.querySelector('form');
   const starButtons = ratingForm.querySelectorAll('[data-rating]');
   const saveRating = ratingForm.querySelector('button[type="submit"]');
@@ -106,14 +122,15 @@ export function openBookingChat(App, loanId, title, toast) {
 
   // A message is acknowledged only once the chat is visible and scrolled to the latest messages.
   async function markMessagesRead() {
-    if (App.user.role === 'admin' || document.hidden || !chat.el.isConnected ||
+    if (App.user.role === 'admin' || document.hidden || !root.isConnected ||
         markingRead || !nearBottom() || lastMessageId <= lastAcknowledgedId) return;
 
     markingRead = true;
     const throughId = lastMessageId;
     try {
-      await App.api(`${messagesUrl}/read`, { throughId });
+      const { unread } = await App.api(`${messagesUrl}/read`, { throughId });
       lastAcknowledgedId = throughId;
+      if (root.isConnected) onRead?.(unread);
     } catch {
       // Retry on the next refresh if the connection drops.
     } finally {
@@ -122,11 +139,11 @@ export function openBookingChat(App, loanId, title, toast) {
   }
 
   async function loadMessages() {
-    if (polling || document.hidden || !chat.el.isConnected) return;
+    if (polling || document.hidden || !root.isConnected) return;
     polling = true;
     try {
       const data = await App.api(`${messagesUrl}?after=${lastMessageId}`);
-      if (!chat.el.isConnected || document.hidden) return;
+      if (!root.isConnected || document.hidden) return;
 
       const followLatest = !hasLoaded || nearBottom();
       if (!hasLoaded) {
@@ -211,4 +228,10 @@ export function openBookingChat(App, loanId, title, toast) {
   document.addEventListener('visibilitychange', loadMessages);
   const timer = setInterval(loadMessages, 4000);
   loadMessages();
+
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', loadMessages);
+    log.removeEventListener('scroll', markMessagesRead);
+  };
 }
