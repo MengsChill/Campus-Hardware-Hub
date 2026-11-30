@@ -246,7 +246,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL, body TEXT NOT NULL,
-    icon TEXT NOT NULL DEFAULT 'fa-bell', link TEXT,
+    link TEXT,
     is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -276,7 +276,6 @@ const DEMO_USERS = [
 function seed() {
   if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0) return;
 
-  const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA');
   const ts  = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 19).replace('T', ' ');
   const run = (sql, ...params) => Number(db.prepare(sql).run(...params).lastInsertRowid);
 
@@ -287,24 +286,9 @@ function seed() {
       x.role, x.fullName, x.email, x.campusId, x.department, bcrypt.hashSync(x.password, BCRYPT_ROUNDS), ts(-40));
   }
 
-  const tool = (owner, name, category, description, specs, condition, location, maxDays, rate, deposit, status = 'available') =>
-    run(`INSERT INTO tools (owner_id, name, category, description, specs, condition, location, max_days, daily_rate, deposit, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      owner, name, category, description, specs, condition, location, maxDays, rate * 100, deposit * 100, status, ts(-30));
-  const t = {
-    multimeter: tool(u.sara, 'Digital Multimeter UT33D', 'electrical', 'Auto-ranging multimeter with test leads and carry pouch.', 'DC/AC voltage up to 600V\nResistance up to 20MΩ\nContinuity buzzer, diode test', 'good', 'Block D, Library foyer', 7, 3, 30),
-    arduino:    tool(u.sara, 'Arduino Uno Starter Kit', 'computing', 'Arduino Uno R3 with breadboard, jumper wires, LEDs, resistors and sensors in a storage box.', 'ATmega328P, 14 digital I/O\n830-point breadboard\nUSB cable included', 'good', 'Block D, Library foyer', 14, 4, 50),
-    caliper:    tool(u.sara, 'Digital Vernier Caliper', 'measuring', '150 mm stainless steel caliper. Battery included.', 'Range 0–150 mm\nResolution 0.01 mm', 'new', 'Block D, Library foyer', 5, 2, 40),
-    drill:      tool(u.ahmad, 'Cordless Drill 12V', 'mechanical', 'Includes 2 batteries, charger and a basic drill bit set. Please return charged.', '12V Li-ion, 2 speeds\n10 mm keyless chuck', 'fair', 'Block A, Engineering Lab 2', 3, 8, 150),
-    solder:     tool(u.ahmad, 'Soldering Station 60W', 'electrical', 'Temperature-controlled soldering iron with stand, sponge and spare tips.', '200–480 °C\nCeramic heater', 'good', 'Block A, Engineering Lab 2', 7, 5, 60),
-    rpi:        tool(u.ahmad, 'Raspberry Pi 4 (4GB)', 'computing', 'Comes with case, 32GB microSD card (Raspberry Pi OS) and USB-C power supply.', '4GB RAM, quad-core 1.5GHz\nWi-Fi + Bluetooth', 'good', 'Block A, Engineering Lab 2', 14, 6, 120),
-    scope:      tool(u.daniel, 'Handheld Oscilloscope', 'measuring', 'Portable 2-channel oscilloscope. Currently being recalibrated.', '2 channels, 50 MHz\n2.8" display', 'good', 'Block C, Mechatronics Lab', 5, 15, 300, 'maintenance'),
-  };
+  // No hardware is seeded: students add their own listings from My Listings → Add a listing.
+  // See ADDING-HARDWARE.md for how to add items (through the website or straight into the database).
 
-  const event = (loanId, actor, action, note, at) => run('INSERT INTO loan_events (loan_id, actor_id, action, note, created_at) VALUES (?, ?, ?, ?, ?)', loanId, actor, action, note, at);
-  const tx = (loanId, user, type, amount, ref, at, extra = {}) =>
-    run('INSERT INTO transactions (loan_id, user_id, type, amount, method, card_last4, reference, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      loanId, user, type, amount, extra.method || null, extra.last4 || null, ref, at);
   const trust = (user, delta, reason, refType, refId, at) => {
     const row = db.prepare('SELECT trust_points FROM users WHERE id = ?').get(user);
     const balance = row.trust_points + delta;
@@ -312,66 +296,13 @@ function seed() {
     run('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', user, delta, balance, reason, refType, refId, at);
   };
 
-  // 1) Ahmad → Sara's multimeter: paid, waiting for Sara to accept the handover proposal.
-  const b1 = run(`INSERT INTO loans (tool_id, borrower_id, owner_id, start_date, end_date, days, daily_rate, rental_total, deposit, message,
-                  status, awaiting, handover_time, handover_location, paid_at, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, 3, 300, 900, 3000, ?, 'pending', 'lender', ?, ?, ?, ?, ?)`,
-    t.multimeter, u.ahmad, u.sara, day(1), day(4), 'Hi Sara, I need this for my circuits lab assignment this week. Thanks!',
-    `${day(1)} 14:00`, 'Block D, Library foyer', ts(0), ts(0), ts(0));
-  run('INSERT INTO handover_proposals (loan_id, proposer_id, handover_time, location, message) VALUES (?, ?, ?, ?, ?)',
-    b1, u.ahmad, `${day(1)} 14:00`, 'Block D, Library foyer', 'Tomorrow after my 1pm class?');
-  tx(b1, u.ahmad, 'payment', 3900, 'PAY-DEMO0001', ts(0), { method: 'card', last4: '4242' });
-  event(b1, u.ahmad, 'requested', null, ts(0));
-  event(b1, u.ahmad, 'paid', 'RM 39.00 held in escrow', ts(0));
-  run(`INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, 'fa-inbox', 'requests.html')`,
-    u.sara, 'New booking request', 'Ahmad Ridhwan booked your Digital Multimeter UT33D and paid RM 39.00 into escrow.');
-  run('INSERT INTO messages (loan_id, sender_id, body, created_at) VALUES (?, ?, ?, ?)', b1, u.ahmad, 'Hi! Is 2pm tomorrow okay for pickup?', ts(0));
-
-  // 2) Sara borrowed Ahmad's soldering station – completed, both reviewed.
-  const b2 = run(`INSERT INTO loans (tool_id, borrower_id, owner_id, start_date, end_date, days, daily_rate, rental_total, deposit, message,
-                  status, awaiting, handover_time, handover_location, pin, paid_at, confirmed_at, handed_over_at, returned_at, inspected_at, completed_at, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, 4, 500, 2000, 6000, ?, 'completed', 'lender', ?, ?, '7351', ?, ?, ?, ?, ?, ?, ?, ?)`,
-    t.solder, u.sara, u.ahmad, day(-12), day(-8), 'Need it for my robotics club build.', `${day(-12)} 10:00`, 'Block A, Engineering Lab 2',
-    ts(-13), ts(-13), ts(-12), ts(-9), ts(-9), ts(-9), ts(-13), ts(-9));
-  tx(b2, u.sara, 'payment', 8000, 'PAY-DEMO0002', ts(-13), { method: 'fpx' });
-  tx(b2, u.ahmad, 'release_fee', 2000, 'REL-DEMO0002', ts(-12));
-  tx(b2, u.sara, 'refund', 6000, 'RFD-DEMO0002', ts(-9));
-  for (const [a, actor, at] of [['requested', u.sara, ts(-13)], ['paid', u.sara, ts(-13)], ['confirmed', u.ahmad, ts(-13)], ['handed_over', u.ahmad, ts(-12)], ['return_submitted', u.sara, ts(-9)], ['completed', u.ahmad, ts(-9)]]) event(b2, actor, a, null, at);
-  trust(u.sara, config.TRUST_BONUS_ON_TIME, 'Returned on time', 'loan', b2, ts(-9));
-  const r1 = run(`INSERT INTO reviews (loan_id, reviewer_id, target_type, target_user_id, rating, comment, bonus_points, created_at, updated_at)
-                  VALUES (?, ?, 'user', ?, 5, ?, 3, ?, ?)`, b2, u.ahmad, u.sara, 'Returned it clean and on time. Great borrower!', ts(-8), ts(-8));
-  trust(u.sara, 3, '5★ rating received', 'review', r1, ts(-8));
-  const r2 = run(`INSERT INTO reviews (loan_id, reviewer_id, target_type, target_user_id, rating, comment, bonus_points, created_at, updated_at)
-                  VALUES (?, ?, 'user', ?, 5, ?, 3, ?, ?)`, b2, u.sara, u.ahmad, 'Very responsive and the handover was quick.', ts(-8), ts(-8));
-  trust(u.ahmad, 3, '5★ rating received', 'review', r2, ts(-8));
-  run(`INSERT INTO reviews (loan_id, reviewer_id, target_type, tool_id, rating, comment, created_at, updated_at)
-       VALUES (?, ?, 'tool', ?, 4, ?, ?, ?)`, b2, u.sara, t.solder, 'Heats up fast. One spare tip is a bit worn.', ts(-8), ts(-8));
-
-  // 3) Daniel borrowed Ahmad's drill, returned it damaged → open dispute. Daniel has a poor record (flagged).
+  // Daniel has a poor record, so his account starts flagged for the admin to review.
   trust(u.daniel, -config.TRUST_PENALTY.damage, 'Confirmed violation: damaged item', 'dispute', null, ts(-25));
   trust(u.daniel, -config.TRUST_PENALTY.lost, 'Confirmed violation: lost item', 'dispute', null, ts(-18));
   trust(u.daniel, config.TRUST_BONUS_ON_TIME, 'Returned on time', 'loan', null, ts(-15));
   trust(u.daniel, 3, '5★ rating received', 'review', null, ts(-15));
   db.prepare("UPDATE users SET flagged = 1, flagged_at = ? WHERE id = ?").run(ts(-18), u.daniel);
-
-  const b3 = run(`INSERT INTO loans (tool_id, borrower_id, owner_id, start_date, end_date, days, daily_rate, rental_total, deposit, message,
-                  status, awaiting, handover_time, handover_location, pin, paid_at, confirmed_at, handed_over_at, returned_at, return_note, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, 3, 800, 2400, 15000, ?, 'disputed', 'lender', ?, ?, '2468', ?, ?, ?, ?, ?, ?, ?)`,
-    t.drill, u.daniel, u.ahmad, day(-5), day(-2), 'For my final year project chassis.', `${day(-5)} 16:00`, 'Block A, Engineering Lab 2',
-    ts(-6), ts(-6), ts(-5), ts(-2), 'Chuck got stuck once but it works.', ts(-6), ts(-1));
-  tx(b3, u.daniel, 'payment', 17400, 'PAY-DEMO0003', ts(-6), { method: 'card', last4: '4242' });
-  tx(b3, u.ahmad, 'release_fee', 2400, 'REL-DEMO0003', ts(-5));
-  for (const [a, actor, at] of [['requested', u.daniel, ts(-6)], ['paid', u.daniel, ts(-6)], ['confirmed', u.ahmad, ts(-6)], ['handed_over', u.ahmad, ts(-5)], ['return_submitted', u.daniel, ts(-2)], ['disputed', u.ahmad, ts(-1)]]) event(b3, actor, a, null, at);
-  const d1 = run(`INSERT INTO disputes (loan_id, filed_by, against_id, type, description, claim_amount, created_at)
-                  VALUES (?, ?, ?, 'damage', ?, 6000, ?)`, b3, u.ahmad, u.daniel,
-    'The keyless chuck no longer tightens and one battery does not charge. Repair quote from the hardware shop is RM 60.', ts(-1));
-  run("INSERT INTO dispute_events (dispute_id, actor_id, action, created_at) VALUES (?, ?, 'filed', ?)", d1, u.ahmad, ts(-1));
-  run('INSERT INTO dispute_statements (dispute_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', d1, u.daniel,
-    'The chuck was already stiff when I got it. I only used it for two days on plywood.', ts(-1));
-  run("INSERT INTO dispute_events (dispute_id, actor_id, action, created_at) VALUES (?, ?, 'statement', ?)", d1, u.daniel, ts(-1));
-  run(`INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, 'fa-scale-balanced', 'disputes.html')`,
-    u.admin, 'New dispute filed', 'Ahmad Ridhwan filed a damage claim on Cordless Drill 12V (borrowed by Daniel Tan).');
-  run(`INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, 'fa-flag', 'manage-users.html?filter=flagged')`,
+  run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'manage-users.html?filter=flagged')`,
     u.admin, 'Account flagged', 'Daniel Tan dropped below 50 Trust Points and needs review.');
 
   console.log('Seeded demo accounts:');

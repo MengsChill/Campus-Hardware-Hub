@@ -17,6 +17,9 @@ npm run dev        # http://localhost:3000
 The database (`data/campus.db`) and uploaded photos (`uploads/`) are created on first run.
 Delete both folders to start again with fresh demo data.
 
+No hardware is listed at the start. Add items through **My Listings → Add a listing**, or
+follow **[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** to insert them into the database.
+
 ```bash
 npm test           # API tests on a temporary database (escrow flow, auth, paging, demo mode)
 ```
@@ -42,9 +45,9 @@ and `UPLOAD_DIR`.
 | Role    | Email                        | Password         | Notes |
 |---------|------------------------------|------------------|-------|
 | Admin   | `admin@admin.com`            | `Admin#Lab2026`  | |
-| Student | `ahmad@student.tarc.edu.my`  | `Borrow#Tools26` | Has a paid booking waiting for Sara |
-| Student | `sara@student.tarc.edu.my`   | `Lend#Gadget26`  | Lender of that booking |
-| Student | `daniel@student.tarc.edu.my` | `Probe#Scope26`  | 45 Trust Points (flagged) with an open dispute |
+| Student | `ahmad@student.tarc.edu.my`  | `Borrow#Tools26` | |
+| Student | `sara@student.tarc.edu.my`   | `Lend#Gadget26`  | |
+| Student | `daniel@student.tarc.edu.my` | `Probe#Scope26`  | 45 Trust Points (flagged for admin review) |
 
 **Admin registration secret code:** `CHH-ADMIN-2026` (change it with the `ADMIN_SECRET_CODE`
 environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
@@ -82,7 +85,7 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 
 ## Security
 
-- Passwords hashed with bcrypt; strength rules shared by browser and server (`js/password-rules.js`).
+- Passwords hashed with bcrypt; strength rules shared by browser and server (`public/js/password-rules.js`).
 - HttpOnly, SameSite session cookies; 5 failed logins lock an account for 15 minutes.
 - Every page and API route checks the session and role on the server; JSON-only API (CSRF defence).
 - Handover PIN compared in constant time, 5 wrong tries lock PIN entry for 15 minutes.
@@ -93,13 +96,20 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 
 ```
 server.js               Express app: pages, API mounting, background jobs
-server/config.js        All business rules (Trust Points, limits, windows, admin code)
-server/db.js            SQLite schema and demo data
-server/helpers.js       Sessions, guards, notifications, Trust Points, escrow ledger, uploads
-server/routes/          auth · tools · loans · disputes · reviews · account · admin
-js/app.js               App shell + shared UI (modals, uploads, chat, receipts, profiles)
-js/tools-ui.js          Listing cards and the booking form
-js/loans-ui.js          Booking cards and every workflow action
-js/pages/*.js           One script per page
-css/                    style.css (auth + theme) · dashboard.css (layout) · app.css (components)
+server/                 Back end
+  config.js             All business rules (Trust Points, limits, windows, admin code)
+  db.js                 SQLite schema and demo data
+  helpers.js            Sessions, guards, notifications, Trust Points, escrow ledger, uploads
+  routes/               auth · tools · loans · disputes · reviews · account · admin
+public/                 Front end (served to the browser)
+  *.html                One file per page
+  js/app.js             App shell + shared UI (modals, uploads, chat, receipts, profiles)
+  js/tools-ui.js        Listing cards and the booking form
+  js/loans-ui.js        Booking cards and every workflow action
+  js/pages/*.js         One script per page
+  css/                  style.css (auth + theme) · dashboard.css (layout) · app.css (components)
+tests/                  API and production-mode tests
 ```
+
+See **[CHEATSHEET.md](CHEATSHEET.md)** for what every file does, and
+**[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** for adding hardware to the catalog.

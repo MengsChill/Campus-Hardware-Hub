@@ -378,7 +378,7 @@ router.post('/:id/pay', requireStudent, (req, res) => {
     const txRef = addTransaction(row.id, row.borrower_id, 'payment', total, 'PAY', { method, last4, note: method === 'fpx' ? req.body.bank : null });
     setLoan(row.id, { status: 'pending', awaiting: 'lender', paid_at: 'NOW' });
     logEvent(row.id, req.user.id, 'paid', `${rm(total)} held in escrow`);
-    notify(row.owner_id, 'New booking request', `${req.user.full_name} booked your ${row.tool_name} for ${row.start_date} → ${row.end_date} and paid ${rm(total)} into escrow.`, 'fa-inbox', 'requests.html');
+    notify(row.owner_id, 'New booking request', `${req.user.full_name} booked your ${row.tool_name} for ${row.start_date} → ${row.end_date} and paid ${rm(total)} into escrow.`, 'requests.html');
     return txRef;
   });
   respond(res, req, row.id, `Payment successful. ${rm(total)} is held safely in escrow until the handover.`, { reference });
@@ -405,12 +405,12 @@ router.post('/:id/accept', requireStudent, (req, res) => {
                                     AND start_date < ? AND end_date > ?`).all(row.tool_id, row.id, row.end_date, row.start_date);
     for (const other of overlapping) {
       closeWithRefund(other, 'declined', row.owner_id, 'Dates taken by another confirmed booking', refundText =>
-        notify(other.borrower_id, 'Booking declined', `Your booking for ${row.tool_name} was declined because those dates were confirmed for someone else.${refundText}`, 'fa-circle-xmark', 'my-loans.html'));
+        notify(other.borrower_id, 'Booking declined', `Your booking for ${row.tool_name} was declined because those dates were confirmed for someone else.${refundText}`, 'my-loans.html'));
     }
   });
   const when = `${row.handover_time} at ${row.handover_location}`;
-  notify(row.borrower_id, 'Booking confirmed – your handover PIN is ready', `Meet ${row.owner_name} on ${when}. Show your 4-digit PIN from My Bookings only when you receive the item.`, 'fa-key', 'my-loans.html');
-  notify(row.owner_id, 'Booking confirmed', `Meet ${row.borrower_name} on ${when}. Ask for their 4-digit PIN at the handover.`, 'fa-handshake', 'requests.html');
+  notify(row.borrower_id, 'Booking confirmed – your handover PIN is ready', `Meet ${row.owner_name} on ${when}. Show your 4-digit PIN from My Bookings only when you receive the item.`, 'my-loans.html');
+  notify(row.owner_id, 'Booking confirmed', `Meet ${row.borrower_name} on ${when}. Ask for their 4-digit PIN at the handover.`, 'requests.html');
   respond(res, req, row.id, 'Booking confirmed. A handover PIN has been issued to the borrower.');
 });
 
@@ -432,7 +432,7 @@ router.post('/:id/counter', requireStudent, (req, res) => {
     logEvent(row.id, req.user.id, 'counter_offer', `${handover.time} at ${handover.location}${message ? ' – ' + message : ''}`);
   });
   notify(other === 'lender' ? row.owner_id : row.borrower_id, 'New handover proposal',
-    `${req.user.full_name} proposed ${handover.time} at ${handover.location} for ${row.tool_name}. Accept, counter or decline.`, 'fa-arrows-rotate',
+    `${req.user.full_name} proposed ${handover.time} at ${handover.location} for ${row.tool_name}. Accept, counter or decline.`,
     other === 'lender' ? 'requests.html' : 'my-loans.html');
   respond(res, req, row.id, 'Counter-offer sent.');
 });
@@ -444,7 +444,7 @@ router.post('/:id/decline', requireStudent, (req, res) => {
   const reason = role === 'lender' ? `Declined by lender${note ? ': ' + note : ''}` : `Borrower declined the counter-offer${note ? ': ' + note : ''}`;
   transaction(() => closeWithRefund(row, 'declined', req.user.id, reason, refundText => {
     const target = role === 'lender' ? row.borrower_id : row.owner_id;
-    notify(target, 'Booking declined', `${req.user.full_name} declined the booking for ${row.tool_name}.${note ? ' Note: ' + note : ''}${refundText}`, 'fa-circle-xmark', role === 'lender' ? 'my-loans.html' : 'requests.html');
+    notify(target, 'Booking declined', `${req.user.full_name} declined the booking for ${row.tool_name}.${note ? ' Note: ' + note : ''}${refundText}`, role === 'lender' ? 'my-loans.html' : 'requests.html');
   }));
   respond(res, req, row.id, 'Booking declined. Any payment has been fully refunded.');
 });
@@ -456,7 +456,7 @@ router.post('/:id/cancel', requireStudent, (req, res) => {
   transaction(() => closeWithRefund(row, 'cancelled', req.user.id, reason, refundText => {
     const target = role === 'lender' ? row.borrower_id : row.owner_id;
     if (row.status !== 'awaiting_payment') {
-      notify(target, 'Booking cancelled', `${req.user.full_name} cancelled the booking for ${row.tool_name}.${note ? ' Reason: ' + note : ''}${refundText}`, 'fa-ban', role === 'lender' ? 'my-loans.html' : 'requests.html');
+      notify(target, 'Booking cancelled', `${req.user.full_name} cancelled the booking for ${row.tool_name}.${note ? ' Reason: ' + note : ''}${refundText}`, role === 'lender' ? 'my-loans.html' : 'requests.html');
     }
   }));
   respond(res, req, row.id, row.paid_at ? 'Booking cancelled. The payment has been fully refunded.' : 'Booking cancelled.');
@@ -479,7 +479,7 @@ router.post('/:id/verify-pin', requireStudent, (req, res) => {
     if (attempts >= config.PIN_MAX_ATTEMPTS) {
       setLoan(row.id, { pin_attempts: 0, pin_locked_until: now() + config.PIN_LOCK_MINUTES * 60000 });
       logEvent(row.id, req.user.id, 'pin_locked');
-      notify(row.borrower_id, 'Handover PIN locked', `Several wrong PINs were entered for ${row.tool_name}. PIN entry is locked for ${config.PIN_LOCK_MINUTES} minutes.`, 'fa-lock', 'my-loans.html');
+      notify(row.borrower_id, 'Handover PIN locked', `Several wrong PINs were entered for ${row.tool_name}. PIN entry is locked for ${config.PIN_LOCK_MINUTES} minutes.`, 'my-loans.html');
       fail(423, `Wrong PIN. PIN entry is locked for ${config.PIN_LOCK_MINUTES} minutes.`);
     }
     setLoan(row.id, { pin_attempts: attempts });
@@ -491,8 +491,8 @@ router.post('/:id/verify-pin', requireStudent, (req, res) => {
     addTransaction(row.id, row.owner_id, 'release_fee', row.rental_total, 'REL', { note: 'Rental fee released after PIN verification' });
     logEvent(row.id, req.user.id, 'handed_over', `PIN verified · ${rm(row.rental_total)} released to lender`);
   });
-  notify(row.borrower_id, 'Handover verified', `You now have ${row.tool_name}. Return it by ${row.end_date}. Your ${rm(row.deposit)} deposit stays in escrow until the return is inspected.`, 'fa-hand-holding', 'my-loans.html');
-  notify(row.owner_id, 'Rental fee released', `${rm(row.rental_total)} for ${row.tool_name} has been released to you.`, 'fa-money-bill-wave', 'requests.html');
+  notify(row.borrower_id, 'Handover verified', `You now have ${row.tool_name}. Return it by ${row.end_date}. Your ${rm(row.deposit)} deposit stays in escrow until the return is inspected.`, 'my-loans.html');
+  notify(row.owner_id, 'Rental fee released', `${rm(row.rental_total)} for ${row.tool_name} has been released to you.`, 'requests.html');
   respond(res, req, row.id, `PIN verified – handover complete. ${rm(row.rental_total)} has been released to you.`);
 });
 
@@ -504,7 +504,7 @@ router.post('/:id/return', requireStudent, handle(async (req, res) => {
   const photo = saveImage(req.body.photo, 'returns');
   setLoan(row.id, { status: 'return_pending', returned_at: 'NOW', return_photo: photo, return_note: note });
   logEvent(row.id, req.user.id, 'return_submitted', note);
-  notify(row.owner_id, 'Item returned – please inspect', `${req.user.full_name} returned ${row.tool_name}. Inspect it and confirm, or report a problem within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days.`, 'fa-rotate-left', 'requests.html');
+  notify(row.owner_id, 'Item returned – please inspect', `${req.user.full_name} returned ${row.tool_name}. Inspect it and confirm, or report a problem within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days.`, 'requests.html');
   respond(res, req, row.id, 'Return confirmed on your side. The lender will inspect the item and release your deposit.');
 }));
 
@@ -516,7 +516,7 @@ router.post('/:id/inspect', requireStudent, (req, res) => {
     logEvent(row.id, req.user.id, 'inspected', note || 'No issues found');
     return completeLoan(getLoanRow(row.id), { actorId: req.user.id });
   });
-  notify(row.borrower_id, 'Return confirmed – deposit refunded', `${req.user.full_name} confirmed ${row.tool_name} is fine. ${rm(result.refund)} deposit has been refunded. You can now rate this booking.`, 'fa-circle-check', 'history.html');
+  notify(row.borrower_id, 'Return confirmed – deposit refunded', `${req.user.full_name} confirmed ${row.tool_name} is fine. ${rm(result.refund)} deposit has been refunded. You can now rate this booking.`, 'history.html');
   respond(res, req, row.id, 'Return confirmed. The deposit has been refunded and the booking is complete.');
 });
 
@@ -528,7 +528,7 @@ router.post('/:id/void', requireAdmin, (req, res) => {
   const reason = cleanText(req.body?.reason, 300);
   if (reason.length < 5) fail(400, 'Give a reason for voiding this handover.', { reason: 'Enter a reason.' });
   transaction(() => closeWithRefund(row, 'voided', req.user.id, `Voided by admin: ${reason}`, refundText => {
-    for (const id of [row.borrower_id, row.owner_id]) notify(id, 'Handover voided', `The handover for ${row.tool_name} was voided by an admin. Reason: ${reason}.${refundText}`, 'fa-ban', 'history.html');
+    for (const id of [row.borrower_id, row.owner_id]) notify(id, 'Handover voided', `The handover for ${row.tool_name} was voided by an admin. Reason: ${reason}.${refundText}`, 'history.html');
   }));
   res.json({ message: 'Handover voided and the borrower fully refunded. The record stays in the transaction history.' });
 });
@@ -600,7 +600,7 @@ router.post('/:id/messages', requireStudent, (req, res) => {
   const unreadBefore = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id = ? AND read_at IS NULL AND id != ?').get(row.id, req.user.id, id).n;
   if (!unreadBefore) {
     notify(other, 'New message', `${req.user.full_name}: ${body.slice(0, 80)}${body.length > 80 ? '…' : ''}`,
-      'fa-comments', `chat.html?person=${req.user.id}&booking=${row.id}`);
+      `chat.html?person=${req.user.id}&booking=${row.id}`);
   }
   res.status(201).json({ id });
 });
@@ -617,7 +617,7 @@ function runJobs() {
   // Confirmed meetups that never happened are voided and refunded.
   db.prepare(`${LOAN_SELECT} WHERE l.status = 'confirmed' AND l.start_date < ?`).all(addDays(today(), -config.AUTO_VOID_AFTER_DAYS)).forEach(row => {
     transaction(() => closeWithRefund(row, 'voided', null, 'Handover did not take place', refundText => {
-      for (const id of [row.borrower_id, row.owner_id]) notify(id, 'Handover voided automatically', `No handover was recorded for ${row.tool_name} by ${addDays(row.start_date, config.AUTO_VOID_AFTER_DAYS)}.${refundText}`, 'fa-ban', 'history.html');
+      for (const id of [row.borrower_id, row.owner_id]) notify(id, 'Handover voided automatically', `No handover was recorded for ${row.tool_name} by ${addDays(row.start_date, config.AUTO_VOID_AFTER_DAYS)}.${refundText}`, 'history.html');
     }));
   });
 
@@ -625,21 +625,21 @@ function runJobs() {
   const inspectCutoff = new Date(Date.now() - config.AUTO_COMPLETE_INSPECTION_DAYS * 86400000).toISOString().slice(0, 19).replace('T', ' ');
   db.prepare(`${LOAN_SELECT} WHERE l.status = 'return_pending' AND l.returned_at < ?`).all(inspectCutoff).forEach(row => {
     const result = transaction(() => completeLoan(row));
-    notify(row.borrower_id, 'Deposit refunded', `The lender did not report any problem with ${row.tool_name}. ${rm(result.refund)} has been refunded.`, 'fa-circle-check', 'history.html');
-    notify(row.owner_id, 'Booking completed automatically', `${row.tool_name} was not inspected within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days, so the deposit was refunded to the borrower.`, 'fa-circle-info', 'history.html');
+    notify(row.borrower_id, 'Deposit refunded', `The lender did not report any problem with ${row.tool_name}. ${rm(result.refund)} has been refunded.`, 'history.html');
+    notify(row.owner_id, 'Booking completed automatically', `${row.tool_name} was not inspected within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days, so the deposit was refunded to the borrower.`, 'history.html');
   });
 
   // Due-date reminders (once each).
-  const remindOnce = (row, action, title, body, icon) => {
+  const remindOnce = (row, action, title, body) => {
     if (db.prepare('SELECT 1 FROM loan_events WHERE loan_id = ? AND action = ?').get(row.id, action)) return;
     logEvent(row.id, null, action);
-    notify(row.borrower_id, title, body, icon, 'my-loans.html');
+    notify(row.borrower_id, title, body, 'my-loans.html');
   };
   db.prepare(`${LOAN_SELECT} WHERE l.status = 'active' AND l.end_date <= ?`).all(addDays(today(), 1)).forEach(row => {
     if (row.end_date < today()) {
-      remindOnce(row, 'reminder_overdue', 'Item overdue', `${row.tool_name} was due on ${row.end_date}. Return it to ${row.owner_name} now – late returns cost ${config.TRUST_PENALTY.late_return} Trust Points.`, 'fa-triangle-exclamation');
+      remindOnce(row, 'reminder_overdue', 'Item overdue', `${row.tool_name} was due on ${row.end_date}. Return it to ${row.owner_name} now – late returns cost ${config.TRUST_PENALTY.late_return} Trust Points.`);
     } else {
-      remindOnce(row, 'reminder_due', 'Return reminder', `${row.tool_name} is due on ${row.end_date}.`, 'fa-clock');
+      remindOnce(row, 'reminder_due', 'Return reminder', `${row.tool_name} is due on ${row.end_date}.`);
     }
   });
 }

@@ -8,7 +8,7 @@ const express = require('express');
 const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS, DEMO_USERS } = require('../db');
 const mailer  = require('../mailer');
-const PasswordRules = require('../../js/password-rules.js');
+const PasswordRules = require('../../public/js/password-rules.js');
 const {
   config, IS_PROD, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser,
   createSession, getSessionUser, notifyAdmins,
@@ -114,7 +114,7 @@ router.post('/register', handle(async (req, res) => {
     }
     if (!secretCodeMatches(body.secretCode)) {
       const result = recordAdminCodeFailure(key);
-      if (result.lockedUntil) notifyAdmins('Admin sign-up blocked', `Repeated wrong admin secret codes from ${req.ip}. Registration locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`, 'fa-shield-halved');
+      if (result.lockedUntil) notifyAdmins('Admin sign-up blocked', `Repeated wrong admin secret codes from ${req.ip}. Registration locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`);
       const msg = result.lockedUntil
         ? `Too many wrong secret codes. Admin registration is locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`
         : `Invalid admin secret code. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left.`;
@@ -146,7 +146,7 @@ router.post('/register', handle(async (req, res) => {
   db.prepare(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash, trust_points)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(role, fullName, email, phone, whatsapp, campusId, department, hash, config.TRUST_START);
-  if (role === 'admin') notifyAdmins('New admin registered', `${fullName} (${email}) registered as an admin using the secret code.`, 'fa-user-shield', 'manage-users.html');
+  if (role === 'admin') notifyAdmins('New admin registered', `${fullName} (${email}) registered as an admin using the secret code.`, 'manage-users.html');
 
   res.status(201).json({ message: 'Account created. You can now sign in.' });
 }));

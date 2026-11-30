@@ -6,7 +6,7 @@
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS } = require('../db');
-const PasswordRules = require('../../js/password-rules.js');
+const PasswordRules = require('../../public/js/password-rules.js');
 const {
   config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, cleanText, today, addDays, fail, handle, publicUser, ratingSummary, imageUrl,
   requireAuth, saveImage, deleteImage,
@@ -113,7 +113,7 @@ router.post('/deactivate', requireAuth, handle(async (req, res) => {
 }));
 
 /* ── Notifications ────────────────────────────────── */
-const notifRow = n => ({ id: n.id, title: n.title, body: n.body, icon: n.icon, link: n.link, read: !!n.is_read, createdAt: n.created_at });
+const notifRow = n => ({ id: n.id, title: n.title, body: n.body, link: n.link, read: !!n.is_read, createdAt: n.created_at });
 
 router.get('/notifications', requireAuth, (req, res) => {
   const limit = Math.min(100, Number(req.query.limit) || 50);

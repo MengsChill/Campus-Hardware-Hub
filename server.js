@@ -19,7 +19,7 @@ const disputes = require('./server/routes/disputes');
 const reviews = require('./server/routes/reviews');
 
 const PORT = process.env.PORT || 3000;
-const ROOT = __dirname;
+const ROOT = path.join(__dirname, 'public');   // front-end files (HTML, CSS, JS)
 
 const app = express();
 app.disable('x-powered-by');

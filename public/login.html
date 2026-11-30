@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In – Campus Hardware Lending System</title>
+  <meta name="theme-color" content="#1565C0" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="auth-page">
+
+
+  <!-- Main Container -->
+  <div class="auth-wrapper">
+
+    <!-- Left Panel -->
+    <aside class="auth-left">
+      <a href="/" class="brand" aria-label="Campus Hardware Lending System home">
+        <h1 class="brand-name">Campus<br><span>Hardware Lending System</span></h1>
+      </a>
+      <div class="left-tagline">
+        <h2>Rent hardware from other students.</h2>
+        <p>Pay into escrow, meet on campus, and confirm the handover with a PIN. Lend your own gear out the same way.</p>
+      </div>
+      <ul class="feature-list">
+        <li class="feature-item">Rent tools and boards from other students</li>
+        <li class="feature-item">Payments held in escrow, handover verified by PIN</li>
+        <li class="feature-item">Trust Points and reviews keep everyone honest</li>
+      </ul>
+    </aside>
+
+    <!-- Right Panel – Login Form -->
+    <main class="auth-right">
+      <div class="auth-card">
+
+        <div class="auth-header">
+          <h2>Sign in</h2>
+          <p>Use your campus email.</p>
+        </div>
+
+        <div class="demo-notice" id="demoNotice" hidden>
+          <span><strong>Demo site.</strong> Data resets from time to time, so don't store anything important.</span>
+        </div>
+
+        <div class="form-alert" id="loginAlert" role="alert" hidden></div>
+
+        <form id="loginForm" onsubmit="handleLogin(event)" novalidate>
+
+          <!-- Email Field -->
+          <div class="form-group">
+            <label for="userEmail">Email address</label>
+            <div class="input-wrapper">
+              <input
+                type="email"
+                id="userEmail"
+                name="email"
+                placeholder="yourname@student.tarc.edu.my"
+                autocomplete="username"
+                aria-describedby="userEmailErr"
+                required
+              />
+            </div>
+            <span class="error-msg" id="userEmailErr" aria-live="polite"></span>
+          </div>
+
+          <!-- Password Field -->
+          <div class="form-group">
+            <div class="label-row">
+              <label for="password">Password</label>
+              <a href="#" class="forgot-link" id="forgotLink" onclick="showForgotModal(); return false;">Forgot password?</a>
+            </div>
+            <div class="input-wrapper">
+              <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                aria-describedby="passwordErr"
+                required
+              />
+              <button type="button" class="toggle-pw" onclick="togglePassword('password', this)" aria-label="Show password">Show</button>
+            </div>
+            <span class="caps-warning" data-for="password" hidden>Caps Lock is on</span>
+            <span class="error-msg" id="passwordErr" aria-live="polite"></span>
+          </div>
+
+          <!-- Remember -->
+          <div class="form-row-inline">
+            <label class="checkbox-label">
+              <input type="checkbox" id="rememberMe" />
+              <span class="checkmark"></span>
+              Keep me signed in for 30 days
+            </label>
+          </div>
+
+          <!-- Submit -->
+          <button type="submit" class="btn-primary btn-full" id="loginBtn">
+            <span class="btn-text">Sign in</span>
+          </button>
+
+          <div class="auth-divider"><span>New to the system?</span></div>
+
+          <a href="register.html" class="btn-secondary btn-full">
+            Create an account
+          </a>
+
+        </form>
+
+        <div class="demo-accounts" id="demoAccounts" hidden>
+          <p>Just looking? Sign in as a demo user:</p>
+          <div class="demo-account-list" id="demoAccountList"></div>
+        </div>
+
+        <p class="secure-note">Protected by encrypted passwords and automatic lockout after 5 failed attempts.</p>
+
+      </div>
+
+      <!-- Footer note -->
+      <p class="auth-footer-note">
+        &copy; 2026 Campus Hardware Lending System &nbsp;|&nbsp; <a href="/">About the system</a>
+      </p>
+    </main>
+
+  </div>
+
+  <!-- Forgot Password Modal -->
+  <div class="modal-overlay" id="forgotModal" onclick="closeForgotModal(event)">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
+      <button class="modal-close" onclick="hideForgotModal()" aria-label="Close">&times;</button>
+
+      <!-- Step 1: request code -->
+      <div class="reset-step active" id="resetStep1">
+        <h3 id="forgotTitle">Reset your password</h3>
+        <p>Enter your campus email and we'll send you a 6-digit code to reset your password.</p>
+        <form onsubmit="requestResetCode(event)" novalidate>
+          <div class="form-group">
+            <label for="resetEmail" class="sr-only">Email address</label>
+            <div class="input-wrapper">
+              <input type="email" id="resetEmail" placeholder="yourname@student.tarc.edu.my" autocomplete="email" />
+            </div>
+            <span class="error-msg" id="resetEmailErr" aria-live="polite"></span>
+          </div>
+          <button type="submit" class="btn-primary btn-full" id="resetRequestBtn">
+            <span class="btn-text">Send Reset Code</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Step 2: enter code + new password -->
+      <div class="reset-step" id="resetStep2">
+        <h3>Check your email</h3>
+        <p id="resetSentText">Enter the 6-digit code and choose a new password.</p>
+        <div class="dev-code" id="devCodeBox" hidden>
+          <span>Demo mode (no email service): your code is <strong id="devCode"></strong></span>
+        </div>
+        <form onsubmit="submitNewPassword(event)" novalidate>
+          <div class="form-group">
+            <label for="resetCode">Reset code</label>
+            <div class="input-wrapper">
+              <input type="text" id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="code-input" />
+            </div>
+            <span class="error-msg" id="resetCodeErr" aria-live="polite"></span>
+          </div>
+          <div class="form-group">
+            <label for="resetPassword">New password</label>
+            <div class="input-wrapper">
+              <input type="password" id="resetPassword" autocomplete="new-password" placeholder="Create a new password" />
+              <button type="button" class="toggle-pw" onclick="togglePassword('resetPassword', this)" aria-label="Show password">Show</button>
+            </div>
+            <div class="strength-bar-wrap" id="resetStrengthWrap" hidden>
+              <div class="strength-bar"><div class="strength-fill" id="resetStrengthFill"></div></div>
+              <span class="strength-label" id="resetStrengthLabel"></span>
+            </div>
+            <span class="error-msg" id="resetPasswordErr" aria-live="polite"></span>
+          </div>
+          <ul class="pw-requirements compact" id="resetRequirements"></ul>
+          <div class="form-group">
+            <label for="resetConfirm">Confirm new password</label>
+            <div class="input-wrapper">
+              <input type="password" id="resetConfirm" autocomplete="new-password" placeholder="Re-enter new password" />
+            </div>
+            <span class="error-msg" id="resetConfirmErr" aria-live="polite"></span>
+          </div>
+          <button type="submit" class="btn-primary btn-full" id="resetSubmitBtn">
+            <span class="btn-text">Update Password</span>
+          </button>
+          <button type="button" class="link-btn" onclick="goToResetStep(1)">Use a different email</button>
+        </form>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="js/password-rules.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

@@ -56,9 +56,16 @@ before(async () => {
   borrower = await signIn('ahmad@student.tarc.edu.my', 'Borrow#Tools26');
   lender   = await signIn('sara@student.tarc.edu.my', 'Lend#Gadget26');
   admin    = await signIn('admin@admin.com', 'Admin#Lab2026');
-  const { data } = await borrower('/api/tools?q=Arduino');
-  tool = data.tools.find(t => t.owner.name === 'Sara Wong' && t.availability === 'available');
-  assert.ok(tool, 'seeded Arduino listing');
+  // No hardware is seeded, so the lender lists a few items first.
+  const listing = name => ({
+    name, category: 'computing', condition: 'good', description: 'Test listing created by the API tests.',
+    specs: '', location: 'Block D, Library foyer', maxDays: 14, dailyRate: 4, deposit: 50,
+  });
+  for (const name of ['Arduino Uno Starter Kit', 'Raspberry Pi 4', 'ESP32 Dev Board']) {
+    const res = await lender('/api/tools', listing(name));
+    assert.equal(res.status, 201, `create ${name}`);
+    if (!tool) tool = res.data.tool;
+  }
 });
 
 async function book(days = 2) {

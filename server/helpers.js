@@ -152,12 +152,12 @@ function requireStudent(req, res, next) {
 }
 
 /* ── Notifications & history ──────────────────────── */
-function notify(userId, title, body, icon = 'fa-bell', link = null) {
-  db.prepare('INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, ?, ?)').run(userId, title, body, icon, link);
+function notify(userId, title, body, link = null) {
+  db.prepare('INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, ?)').run(userId, title, body, link);
 }
-function notifyAdmins(title, body, icon, link) {
+function notifyAdmins(title, body, link) {
   db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all()
-    .forEach(admin => notify(admin.id, title, body, icon, link));
+    .forEach(admin => notify(admin.id, title, body, link));
 }
 function logEvent(loanId, actorId, action, note = null) {
   db.prepare('INSERT INTO loan_events (loan_id, actor_id, action, note) VALUES (?, ?, ?, ?)').run(loanId, actorId, action, note);
@@ -173,12 +173,11 @@ function adjustTrust(userId, delta, reason, refType = null, refId = null) {
   db.prepare('UPDATE users SET trust_points = ? WHERE id = ?').run(balance, userId);
   db.prepare('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?)')
     .run(userId, delta, balance, reason, refType, refId);
-  notify(userId, delta > 0 ? `+${delta} Trust Points` : `${delta} Trust Points`, `${reason}. Your balance is now ${balance}.`,
-    delta > 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down', 'profile.html');
+  notify(userId, delta > 0 ? `+${delta} Trust Points` : `${delta} Trust Points`, `${reason}. Your balance is now ${balance}.`, 'profile.html');
 
   if (balance < config.TRUST_FLAG_BELOW && !user.flagged) {
     db.prepare("UPDATE users SET flagged = 1, flagged_at = datetime('now') WHERE id = ?").run(userId);
-    notifyAdmins('Account flagged', `${user.full_name} dropped to ${balance} Trust Points and needs review.`, 'fa-flag', 'manage-users.html?filter=flagged');
+    notifyAdmins('Account flagged', `${user.full_name} dropped to ${balance} Trust Points and needs review.`, 'manage-users.html?filter=flagged');
   }
 }
 
