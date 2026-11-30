@@ -88,11 +88,11 @@ router.post('/', requireStudent, (req, res) => {
       reviewId = Number(db.prepare("INSERT INTO reviews (loan_id, reviewer_id, target_type, target_user_id, rating, comment, bonus_points) VALUES (?, ?, 'user', ?, ?, ?, ?)")
         .run(loan.id, req.user.id, targetUser, rating, comment, newBonus).lastInsertRowid);
       if (newBonus) adjustTrust(targetUser, newBonus, `${rating}★ rating received`, 'review', reviewId);
-      else notify(targetUser, 'New rating', `${req.user.full_name} rated you ${rating}★ for ${loan.tool_name}.`, 'fa-star', 'profile.html');
+      else notify(targetUser, 'New rating', `${req.user.full_name} rated you ${rating}★ for ${loan.tool_name}.`, 'profile.html');
     }
     const wasLow = existing && existing.rating <= config.LOW_RATING_WARNING_AT;
     if (rating <= config.LOW_RATING_WARNING_AT && !wasLow) {
-      notify(targetUser, 'Reputation warning', `You received a ${rating}★ rating for ${loan.tool_name}. Repeated low ratings may affect your standing in the community.`, 'fa-triangle-exclamation', 'profile.html');
+      notify(targetUser, 'Reputation warning', `You received a ${rating}★ rating for ${loan.tool_name}. Repeated low ratings may affect your standing in the community.`, 'profile.html');
     }
     return existing ? 'Review updated.' : 'Thanks for your review.';
   });
@@ -105,7 +105,7 @@ router.post('/:id/hide', requireAdmin, (req, res) => {
   if (!review) fail(404, 'Review not found.');
   const hidden = req.body?.hidden !== false;
   db.prepare('UPDATE reviews SET comment_hidden = ? WHERE id = ?').run(hidden ? 1 : 0, review.id);
-  if (hidden) notify(review.reviewer_id, 'Review comment hidden', 'An admin hid the comment on one of your reviews because it broke the community rules. Your star rating still counts.', 'fa-eye-slash');
+  if (hidden) notify(review.reviewer_id, 'Review comment hidden', 'An admin hid the comment on one of your reviews because it broke the community rules. Your star rating still counts.');
   res.json({ message: hidden ? 'Comment hidden. The star rating and any bonus it earned are kept.' : 'Comment is visible again.' });
 });
 
@@ -118,7 +118,7 @@ router.delete('/:id', requireAdmin, (req, res) => {
     db.prepare('UPDATE reviews SET removed = 1, removed_reason = ?, bonus_points = 0 WHERE id = ?').run(reason, review.id);
     if (review.bonus_points && review.target_user_id) adjustTrust(review.target_user_id, -review.bonus_points, 'Bonus reversed: a review you received was removed', 'review', review.id);
   });
-  notify(review.reviewer_id, 'Review removed', `An admin removed one of your reviews. Reason: ${reason}`, 'fa-trash');
+  notify(review.reviewer_id, 'Review removed', `An admin removed one of your reviews. Reason: ${reason}`);
   res.json({ message: `Review removed and excluded from the average${review.bonus_points ? `; ${review.bonus_points} bonus Trust Points reversed` : ''}.` });
 });
 

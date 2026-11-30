@@ -26,8 +26,8 @@ App.ready(async user => {
     document.getElementById('profileName').textContent = u.fullName;
     document.getElementById('profileEmail').textContent = u.email;
     document.getElementById('profileRole').innerHTML = u.role === 'admin'
-      ? '<span class="badge badge-purple"><i class="fa-solid fa-user-shield"></i> Administrator</span>'
-      : `<span class="badge badge-blue"><i class="fa-solid fa-graduation-cap"></i> Student</span> ${App.trustBadge(u.trustPoints)}`;
+      ? '<span class="badge badge-purple">Administrator</span>'
+      : `<span class="badge badge-blue">Student</span> ${App.trustBadge(u.trustPoints)}`;
     document.getElementById('profileSince').innerHTML = `Member since ${App.fmtDate(u.createdAt)}${isStudent ? `<br>${App.stars(profile.rating.average, { count: profile.rating.count, size: 'sm' })}` : ''}`;
     document.getElementById('profileStats').innerHTML = isStudent ? `
       <div><strong>${s.activeBookings}</strong><span>Active bookings</span></div>
@@ -53,7 +53,7 @@ App.ready(async user => {
           <p class="field-hint" style="margin-top:6px;">Everyone starts with ${r.start}. Below ${r.flagBelow}, your account is flagged for admin review.</p>
         </div>
       </div>
-      ${u.flagged ? `<div class="notice danger" style="margin:12px 0;"><i class="fa-solid fa-flag"></i><div><strong>Your account is under review</strong>Your Trust Points are below ${r.flagBelow}. An admin will review your account.</div></div>` : ''}
+      ${u.flagged ? `<div class="notice danger" style="margin:12px 0;"><div><strong>Your account is under review</strong>Your Trust Points are below ${r.flagBelow}. An admin will review your account.</div></div>` : ''}
       <div class="trust-rules">
         <div><strong>Earn</strong><span>+${r.onTime} on-time return · +${r.ratingBonus[5]} for 5★ · +${r.ratingBonus[4]} for 4★</span></div>
         <div><strong>Lose</strong><span>−${r.penalty.late_return} late · −${r.penalty.damage} damage · −${r.penalty.lost} lost · −${r.penalty.not_returned} not returned</span></div>
@@ -143,9 +143,9 @@ App.ready(async user => {
     let blockers = [];
     try { ({ blockers } = await App.api('/api/me/deactivation-check')); } catch { /* server re-checks */ }
     const m = App.modal({
-      title: 'Deactivate account', icon: 'fa-user-slash',
+      title: 'Deactivate account',
       body: blockers.length
-        ? `<div class="notice warning"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>You can't deactivate yet</strong>${esc(blockers.join(' and '))}. Finish or cancel them first.</div></div>`
+        ? `<div class="notice warning"><div><strong>You can't deactivate yet</strong>${esc(blockers.join(' and '))}. Finish or cancel them first.</div></div>`
         : `<p style="font-size:14px;color:var(--gray-700);margin-bottom:14px;">Your listings will be removed and you will be signed out. You will not be able to sign in again unless an admin restores your account.</p>
            <div class="form-group" style="margin-bottom:0;"><label for="deactivatePassword">Confirm with your password</label>
              <input type="password" id="deactivatePassword" class="form-control" autocomplete="current-password" /><span class="error-msg" id="deactivatePasswordErr"></span></div>`,

@@ -299,10 +299,10 @@ router.delete('/:id', requireAuth, (req, res) => {
       const refund = refundAll(loan, 'Listing removed');
       db.prepare(`UPDATE loans SET status = 'declined', cancel_reason = 'The listing was removed.', updated_at = datetime('now') WHERE id = ?`).run(loan.id);
       logEvent(loan.id, req.user.id, 'declined', 'Listing removed');
-      notify(loan.borrower_id, 'Booking declined', `Your booking for ${row.name} was declined because the listing was removed.${refund ? ` ${rm(refund.amount)} has been refunded.` : ''}`, 'fa-circle-xmark', 'my-loans.html');
+      notify(loan.borrower_id, 'Booking declined', `Your booking for ${row.name} was declined because the listing was removed.${refund ? ` ${rm(refund.amount)} has been refunded.` : ''}`, 'my-loans.html');
     }
   });
-  if (asModerator) notify(row.owner_id, 'Listing removed by admin', `Your listing "${row.name}" was removed. Reason: ${note}`, 'fa-triangle-exclamation', 'my-tools.html');
+  if (asModerator) notify(row.owner_id, 'Listing removed by admin', `Your listing "${row.name}" was removed. Reason: ${note}`, 'my-tools.html');
   res.json({ message: 'Listing removed from the catalog.' });
 });
 

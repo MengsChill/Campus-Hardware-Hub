@@ -9,7 +9,6 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/dashboard.css" />
   <link rel="stylesheet" href="css/app.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
 </head>
 <body class="dashboard-page" data-page="profile" data-title="My Profile">
 
@@ -68,7 +67,7 @@
                 <span class="error-msg" id="pDepartmentErr"></span>
               </div>
             </div>
-            <button type="submit" class="btn-primary"><span class="btn-text">Save Changes</span> <i class="fa-solid fa-check btn-icon"></i></button>
+            <button type="submit" class="btn-primary"><span class="btn-text">Save Changes</span></button>
           </form>
 
           <section class="dash-card" id="trustPanel"></section>
@@ -78,9 +77,8 @@
             <div class="form-group">
               <label for="currentPassword">Current password</label>
               <div class="input-wrapper">
-                <i class="fa-solid fa-lock input-icon" aria-hidden="true"></i>
                 <input type="password" id="currentPassword" autocomplete="current-password" />
-                <button type="button" class="toggle-pw" onclick="togglePassword('currentPassword', this)" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+                <button type="button" class="toggle-pw" onclick="togglePassword('currentPassword', this)" aria-label="Show password">Show</button>
               </div>
               <span class="error-msg" id="currentPasswordErr"></span>
             </div>
@@ -88,34 +86,32 @@
               <div class="form-group">
                 <label for="newPassword">New password</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-key input-icon" aria-hidden="true"></i>
                   <input type="password" id="newPassword" autocomplete="new-password" maxlength="128" />
-                  <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+                  <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password">Show</button>
                 </div>
                 <div class="strength-bar-wrap" id="strengthWrap" hidden>
                   <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
                   <span class="strength-label" id="strengthLabel"></span>
                 </div>
-                <span class="caps-warning" data-for="newPassword" hidden><i class="fa-solid fa-triangle-exclamation"></i> Caps Lock is on</span>
+                <span class="caps-warning" data-for="newPassword" hidden>Caps Lock is on</span>
                 <span class="error-msg" id="newPasswordErr"></span>
               </div>
               <div class="form-group">
                 <label for="confirmNewPassword">Confirm new password</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-key input-icon" aria-hidden="true"></i>
                   <input type="password" id="confirmNewPassword" autocomplete="new-password" maxlength="128" />
                 </div>
                 <span class="error-msg" id="confirmNewPasswordErr"></span>
               </div>
             </div>
             <ul class="pw-requirements two-col" id="pwRequirements"></ul>
-            <button type="submit" class="btn-primary"><span class="btn-text">Update Password</span> <i class="fa-solid fa-shield-halved btn-icon"></i></button>
+            <button type="submit" class="btn-primary"><span class="btn-text">Update Password</span></button>
           </form>
 
           <section class="dash-card danger-zone">
             <div class="card-header"><h3>Deactivate account</h3></div>
             <p style="font-size:13px;color:var(--gray-500);margin-bottom:12px;">You can deactivate your account when you have no bookings in progress and no unresolved disputes. Your listings will be removed.</p>
-            <button type="button" class="btn-secondary" id="deactivateBtn" style="color:#DC2626;"><i class="fa-solid fa-user-slash"></i> Deactivate my account</button>
+            <button type="button" class="btn-secondary" id="deactivateBtn" style="color:#DC2626;">Deactivate my account</button>
           </section>
         </div>
       </div>

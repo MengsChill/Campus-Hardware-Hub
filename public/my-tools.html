@@ -9,7 +9,6 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/dashboard.css" />
   <link rel="stylesheet" href="css/app.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
 </head>
 <body class="dashboard-page" data-page="my-tools" data-title="My Listings">
 
@@ -21,11 +20,10 @@
           <h1>My Listings</h1>
           <p>Hardware you rent out to other students. <span id="toolCount"></span></p>
         </div>
-        <div class="page-actions"><a href="requests.html" class="btn-secondary"><i class="fa-solid fa-inbox"></i> Lending Requests</a><button type="button" class="btn-primary" id="newToolBtn"><i class="fa-solid fa-plus"></i> Add Listing</button></div>
+        <div class="page-actions"><a href="requests.html" class="btn-secondary">Lending Requests</a><button type="button" class="btn-primary" id="newToolBtn">Add Listing</button></div>
       </div>
 
       <div class="notice info">
-        <i class="fa-solid fa-circle-info"></i>
         <div><strong>How lending works</strong>A student books and pays into escrow → you accept the handover time (or propose another) → at the meetup you type their 4-digit PIN and the rental fee is released to you → after the return you inspect the item and the deposit goes back to them (or file a claim).</div>
       </div>
       <div class="loan-list" id="myToolsList"></div>

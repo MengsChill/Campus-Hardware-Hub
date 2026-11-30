@@ -18,14 +18,13 @@ App.ready(async () => {
     list.innerHTML = shown.length
       ? shown.map(n => `
           <div class="notif-item ${n.read ? '' : 'unread'}" data-id="${n.id}" data-link="${esc(n.link || '')}" role="button" tabindex="0">
-            <div class="notif-icon" style="background:var(--blue-pale);color:var(--blue-primary);"><i class="fa-solid ${esc(n.icon)}"></i></div>
             <div class="notif-info">
               <div class="notif-title">${esc(n.title)}</div>
               <div class="notif-body">${esc(n.body)}</div>
               <div class="notif-time">${App.timeAgo(n.createdAt)}</div>
             </div>
           </div>`).join('')
-      : App.emptyState('fa-bell-slash', filter === 'unread' ? "You're all caught up." : 'No notifications yet.');
+      : App.emptyState(filter === 'unread' ? "You're all caught up." : 'No notifications yet.');
   }
 
   async function load() {
@@ -34,7 +33,7 @@ App.ready(async () => {
       ({ notifications: items } = await App.api('/api/me/notifications?limit=100'));
       render();
     } catch (err) {
-      list.innerHTML = App.emptyState('fa-circle-exclamation', err.message);
+      list.innerHTML = App.emptyState(err.message);
     }
   }
 

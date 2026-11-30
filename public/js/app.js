@@ -12,32 +12,32 @@ const App = (() => {
   const NAV = {
     student: [
       { section: 'Main' },
-      { page: 'dashboard',     icon: 'fa-gauge-high',        label: 'Dashboard' },
-      { page: 'catalog',       icon: 'fa-magnifying-glass',  label: 'Browse Hardware' },
+      { page: 'dashboard',            label: 'Dashboard' },
+      { page: 'catalog',        label: 'Browse Hardware' },
       { section: 'Lending' },
-      { page: 'my-tools',      icon: 'fa-toolbox',           label: 'My Listings' },
-      { page: 'requests',      icon: 'fa-inbox',             label: 'Lending Requests', badge: 'incoming' },
+      { page: 'my-tools',                label: 'My Listings' },
+      { page: 'requests',                  label: 'Lending Requests', badge: 'incoming' },
       { section: 'Borrowing' },
-      { page: 'my-loans',      icon: 'fa-calendar-check',    label: 'My Bookings', badge: 'myLoans' },
-      { page: 'history',       icon: 'fa-clock-rotate-left', label: 'History & Reviews' },
+      { page: 'my-loans',         label: 'My Bookings', badge: 'myLoans' },
+      { page: 'history',       label: 'History & Reviews' },
       { section: 'Account' },
-      { page: 'disputes',      icon: 'fa-scale-balanced',    label: 'Disputes', badge: 'disputes' },
-      { page: 'notifications', icon: 'fa-bell',              label: 'Notifications', badge: 'unread' },
-      { page: 'profile',       icon: 'fa-user',              label: 'My Profile' },
+      { page: 'disputes',         label: 'Disputes', badge: 'disputes' },
+      { page: 'notifications',              label: 'Notifications', badge: 'unread' },
+      { page: 'profile',                    label: 'My Profile' },
     ],
     admin: [
       { section: 'Main' },
-      { page: 'dashboard',     icon: 'fa-gauge-high',        label: 'Dashboard' },
-      { page: 'catalog',       icon: 'fa-magnifying-glass',  label: 'Browse Hardware' },
+      { page: 'dashboard',            label: 'Dashboard' },
+      { page: 'catalog',        label: 'Browse Hardware' },
       { section: 'Admin' },
-      { page: 'manage-users',  icon: 'fa-users',             label: 'Manage Users', badge: 'flagged' },
-      { page: 'manage-tools',  icon: 'fa-screwdriver-wrench', label: 'Manage Listings' },
-      { page: 'bookings',      icon: 'fa-calendar-check',    label: 'All Bookings' },
-      { page: 'disputes',      icon: 'fa-scale-balanced',    label: 'Disputes', badge: 'disputes' },
-      { page: 'reports',       icon: 'fa-chart-column',      label: 'Reports' },
+      { page: 'manage-users',              label: 'Manage Users', badge: 'flagged' },
+      { page: 'manage-tools',  label: 'Manage Listings' },
+      { page: 'bookings',         label: 'All Bookings' },
+      { page: 'disputes',         label: 'Disputes', badge: 'disputes' },
+      { page: 'reports',            label: 'Reports' },
       { section: 'Account' },
-      { page: 'notifications', icon: 'fa-bell',              label: 'Notifications', badge: 'unread' },
-      { page: 'profile',       icon: 'fa-user',              label: 'My Profile' },
+      { page: 'notifications',              label: 'Notifications', badge: 'unread' },
+      { page: 'profile',                    label: 'My Profile' },
     ],
   };
 
@@ -99,15 +99,9 @@ const App = (() => {
   const money = sen => `RM ${(Number(sen || 0) / 100).toFixed(2)}`;
 
   /* ── Small UI builders ──────────────────────────── */
-  const CATEGORY_ICON = {
-    electrical: 'fa-plug', mechanical: 'fa-screwdriver-wrench', measuring: 'fa-ruler-combined',
-    computing: 'fa-microchip', others: 'fa-box-open',
-  };
   function toolImage(url, opts = {}) {
     if (url) return `<img src="${esc(url)}" alt="${esc(opts.alt || 'Hardware photo')}" loading="lazy" />`;
-    const icon = CATEGORY_ICON[opts.category];
-    return `<div class="img-placeholder ${opts.small ? 'sm' : ''} ${icon ? 'cat-' + esc(opts.category) : ''}">
-      <i class="${icon ? 'fa-solid ' + icon : 'fa-regular fa-image'}" aria-hidden="true"></i><span>No photo yet</span></div>`;
+    return `<div class="img-placeholder ${opts.small ? 'sm' : ''}"><span>No photo yet</span></div>`;
   }
 
   function avatar(person, size = '') {
@@ -118,13 +112,13 @@ const App = (() => {
   function stars(rating, { count, size = '' } = {}) {
     if (rating == null) return `<span class="stars muted ${size}">No ratings yet</span>`;
     const full = Math.round(rating);
-    const icons = Array.from({ length: 5 }, (_, i) => `<i class="fa-${i < full ? 'solid' : 'regular'} fa-star"></i>`).join('');
+    const icons = '\u2605'.repeat(full) + '\u2606'.repeat(5 - full);
     return `<span class="stars ${size}" aria-label="${rating} out of 5">${icons} <b>${Number(rating).toFixed(1)}</b>${count != null ? ` <small>(${count})</small>` : ''}</span>`;
   }
 
   function trustBadge(points) {
     const cls = points < 50 ? 'badge-red' : points < 80 ? 'badge-orange' : 'badge-green';
-    return `<span class="badge ${cls}" title="Trust Points"><i class="fa-solid fa-shield-heart"></i> ${points} TP</span>`;
+    return `<span class="badge ${cls}" title="Trust Points">${points} TP</span>`;
   }
 
   const STATUS = {
@@ -159,7 +153,7 @@ const App = (() => {
   }
 
   function daysPill(loan) {
-    if (loan.status === 'overdue') return `<span class="days-pill bad"><i class="fa-solid fa-triangle-exclamation"></i> ${plural(Math.abs(loan.daysLeft), 'day')} overdue</span>`;
+    if (loan.status === 'overdue') return `<span class="days-pill bad">${plural(Math.abs(loan.daysLeft), 'day')} overdue</span>`;
     if (loan.status !== 'active') return '';
     if (loan.daysLeft === 0) return '<span class="days-pill warn">Due today</span>';
     return `<span class="days-pill ${loan.daysLeft <= 2 ? 'warn' : 'ok'}">${plural(loan.daysLeft, 'day')} left</span>`;
@@ -183,8 +177,8 @@ const App = (() => {
   }
 
   const loading = (text = 'Loading…') => `<div class="loading-state"><span class="spinner"></span> ${esc(text)}</div>`;
-  const emptyState = (icon, text, action = '') =>
-    `<div class="empty-state"><i class="fa-solid ${icon}" aria-hidden="true"></i><p>${esc(text)}</p>${action}</div>`;
+  const emptyState = (text, action = '') =>
+    `<div class="empty-state"><p>${esc(text)}</p>${action}</div>`;
 
   /* ── API wrapper ────────────────────────────────── */
   class ApiError extends Error {
@@ -226,7 +220,7 @@ const App = (() => {
       <div class="modal-card app-modal ${size}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <div class="app-modal-header">
           <h3>${esc(title)}</h3>
-          <button type="button" class="modal-close" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button type="button" class="modal-close" aria-label="Close">&times;</button>
         </div>
         <div class="app-modal-body">${body}</div>
         ${footer ? `<div class="app-modal-footer">${footer}</div>` : ''}
@@ -340,14 +334,13 @@ const App = (() => {
     container.innerHTML = `
       <input type="file" accept="image/jpeg,image/png,image/webp" />
       <div class="upload-empty">
-        <div class="upload-icon"><i class="fa-solid fa-camera" aria-hidden="true"></i></div>
         <strong>${esc(opts.title || 'Upload a photo')}</strong>
         <small>${esc(opts.hint || 'Click or drag an image here · JPG, PNG or WebP · max 10 MB')}</small>
       </div>
       <img class="upload-preview" alt="Selected photo" hidden />
       <div class="upload-actions" hidden>
-        <button type="button" data-act="change" aria-label="Change photo" title="Change photo"><i class="fa-solid fa-pen"></i></button>
-        <button type="button" data-act="remove" aria-label="Remove photo" title="Remove photo"><i class="fa-solid fa-trash"></i></button>
+        <button type="button" data-act="change" aria-label="Change photo" title="Change photo"></button>
+        <button type="button" data-act="remove" aria-label="Remove photo" title="Remove photo"></button>
       </div>`;
     const input = container.querySelector('input');
     const preview = container.querySelector('.upload-preview');
@@ -409,11 +402,11 @@ const App = (() => {
       container.innerHTML = items.map((p, i) => `
         <div class="photo-thumb" data-i="${i}">
           <img src="${esc(p.url || p.data)}" alt="Photo ${i + 1}" />
-          ${i === 0 ? '<span class="cover-tag">Cover</span>' : `<button type="button" class="ph-btn ph-cover" data-act="cover" title="Make cover photo" aria-label="Make cover photo"><i class="fa-solid fa-star"></i></button>`}
-          <button type="button" class="ph-btn ph-remove" data-act="remove" title="Remove photo" aria-label="Remove photo"><i class="fa-solid fa-xmark"></i></button>
+          ${i === 0 ? '<span class="cover-tag">Cover</span>' : `<button type="button" class="ph-btn ph-cover" data-act="cover" title="Make cover photo" aria-label="Make cover photo">&starf;</button>`}
+          <button type="button" class="ph-btn ph-remove" data-act="remove" title="Remove photo" aria-label="Remove photo">&times;</button>
         </div>`).join('') + (items.length < max ? `
         <button type="button" class="photo-add" data-act="add">
-          <i class="fa-solid fa-camera"></i><strong>${esc(title)}</strong><small>${items.length}/${max} · JPG, PNG, WebP</small>
+         <strong>${esc(title)}</strong><small>${items.length}/${max} · JPG, PNG, WebP</small>
         </button>` : '');
       container.appendChild(input);
     }
@@ -478,11 +471,11 @@ const App = (() => {
         </div>
         ${r.toolName ? `<div class="muted" style="font-size:11.5px;margin:2px 0 0 36px;">for ${esc(r.toolName)}</div>` : ''}
         ${r.commentHidden && !isAdmin
-          ? '<p class="review-comment hidden-comment"><i class="fa-solid fa-eye-slash"></i> Comment hidden by an admin</p>'
+          ? '<p class="review-comment hidden-comment">Comment hidden by an admin</p>'
           : r.comment ? `<p class="review-comment ${r.commentHidden ? 'hidden-comment' : ''}">${esc(r.comment)}${r.commentHidden ? ' <em>(hidden from others)</em>' : ''}</p>` : ''}
         ${isAdmin ? `<div class="btn-row" style="margin:6px 0 0 36px;">
-          <button type="button" class="btn-sm" data-review-act="${r.commentHidden ? 'unhide' : 'hide'}"><i class="fa-solid fa-eye${r.commentHidden ? '' : '-slash'}"></i> ${r.commentHidden ? 'Show comment' : 'Hide comment'}</button>
-          <button type="button" class="btn-sm danger" data-review-act="remove"><i class="fa-solid fa-trash"></i> Remove review</button>
+          <button type="button" class="btn-sm" data-review-act="${r.commentHidden ? 'unhide' : 'hide'}"> ${r.commentHidden ? 'Show comment' : 'Hide comment'}</button>
+          <button type="button" class="btn-sm danger" data-review-act="remove">Remove review</button>
         </div>` : ''}
       </li>`).join('')}</ul>`;
   }
@@ -514,7 +507,7 @@ const App = (() => {
 
   /* ── Public profile ─────────────────────────────── */
   async function showUserProfile(userId) {
-    const m = modal({ title: 'Profile', icon: 'fa-id-badge', size: 'lg', body: loading() });
+    const m = modal({ title: 'Profile', size: 'lg', body: loading() });
     const load = async () => {
       try {
         const { profile: p } = await api(`/api/users/${userId}`);
@@ -526,7 +519,7 @@ const App = (() => {
               <div class="muted" style="font-size:13px;">${esc(p.departmentName || '')} · member since ${fmtDate(p.createdAt)}</div>
               <div class="btn-row" style="margin-top:8px;">
                 ${p.role === 'student' ? trustBadge(p.trustPoints) : '<span class="badge badge-purple">Admin</span>'}
-                ${p.flagged ? '<span class="badge badge-red"><i class="fa-solid fa-flag"></i> Flagged</span>' : ''}
+                ${p.flagged ? '<span class="badge badge-red">Flagged</span>' : ''}
                 ${p.status !== 'active' ? `<span class="badge badge-gray">${esc(p.status)}</span>` : ''}
                 ${stars(p.rating.average, { count: p.rating.count })}
               </div>
@@ -538,14 +531,14 @@ const App = (() => {
             <div><strong>${p.rating.count}</strong><span>Reviews</span></div>
           </div>
           ${p.email ? `<div class="contact-line" style="margin:0 0 14px;">
-            <span><i class="fa-solid fa-envelope"></i> ${esc(p.email)}</span>
-            <span><i class="fa-solid fa-phone"></i> ${esc(p.phone || '—')}</span>
-            <span><i class="fa-brands fa-whatsapp"></i> ${esc(p.whatsapp || '—')}</span>
-            <span><i class="fa-solid fa-id-card"></i> ${esc(p.campusId || '—')}</span></div>` : ''}
+            <span>${esc(p.email)}</span>
+            <span>${esc(p.phone || '—')}</span>
+            <span>${esc(p.whatsapp || '—')}</span>
+            <span>${esc(p.campusId || '—')}</span></div>` : ''}
           <h4 class="section-title">Reviews from other students</h4>
           <div id="profileReviews">${reviewList(p.reviews)}</div>
           ${p.trustHistory ? `<h4 class="section-title">Trust Point history</h4>${trustHistoryTable(p.trustHistory)}` : ''}`;
-      } catch (err) { m.body.innerHTML = emptyState('fa-circle-exclamation', err.message); }
+      } catch (err) { m.body.innerHTML = emptyState(err.message); }
     };
     bindReviewModeration(m.body, load);
     load();
@@ -567,10 +560,10 @@ const App = (() => {
     let lastId = 0;
     let timer;
     const m = modal({
-      title: title || 'Chat', icon: 'fa-comments',
+      title: title || 'Chat',
       body: `<div class="chat-log" id="chatLog">${loading()}</div>`,
       footer: `<form class="chat-form" id="chatForm"><input class="form-control" id="chatInput" maxlength="1000" placeholder="Discuss the handover time and place…" autocomplete="off" />
-               <button type="submit" class="btn-primary"><i class="fa-solid fa-paper-plane"></i></button></form>`,
+               <button type="submit" class="btn-primary"></button></form>`,
       onClose: () => { clearInterval(timer); refreshCounts(); },
     });
     const log = m.el.querySelector('#chatLog');
@@ -639,9 +632,9 @@ const App = (() => {
     if (!person.email && !person.phone) return '';
     const wa = (person.whatsapp || '').replace(/\D/g, '').replace(/^0/, '60');
     return `<div class="contact-line">
-      ${person.phone ? `<a href="tel:${esc(person.phone)}"><i class="fa-solid fa-phone"></i> ${esc(person.phone)}</a>` : ''}
-      ${wa ? `<a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>` : ''}
-      ${person.email ? `<a href="mailto:${esc(person.email)}"><i class="fa-solid fa-envelope"></i> ${esc(person.email)}</a>` : ''}
+      ${person.phone ? `<a href="tel:${esc(person.phone)}">${esc(person.phone)}</a>` : ''}
+      ${wa ? `<a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      ${person.email ? `<a href="mailto:${esc(person.email)}">${esc(person.email)}</a>` : ''}
     </div>`;
   }
 
@@ -650,12 +643,12 @@ const App = (() => {
       <tr><td>Rental: ${money(loan.cost.dailyRate)} × ${plural(loan.days, 'day')}</td><td>${money(loan.cost.rental)}</td></tr>
       <tr><td>Security deposit <span class="muted">(refundable)</span></td><td>${money(loan.cost.deposit)}</td></tr>
       <tr class="total"><td>Total</td><td>${money(loan.cost.total)}</td></tr>
-      ${loan.timestamps.paid ? `<tr class="escrow"><td><i class="fa-solid fa-lock"></i> Currently held in escrow</td><td>${money(loan.cost.escrow)}</td></tr>` : ''}
+      ${loan.timestamps.paid ? `<tr class="escrow"><td>Currently held in escrow</td><td>${money(loan.cost.escrow)}</td></tr>` : ''}
     </table>`;
   }
 
   async function showLoanDetail(id) {
-    const m = modal({ title: 'Booking details', icon: 'fa-file-lines', size: 'lg', body: loading() });
+    const m = modal({ title: 'Booking details', size: 'lg', body: loading() });
     try {
       const { loan } = await api(`/api/loans/${id}`);
       m.body.innerHTML = `
@@ -678,10 +671,10 @@ const App = (() => {
             <div class="detail-title">${esc(loan.tool.name)}</div>
             <div style="margin-bottom:14px;">${statusBadge(loan.status)} ${daysPill(loan)}</div>
             <dl class="info-list">
-              <dt><i class="fa-solid fa-user"></i> Borrower</dt><dd>${esc(loan.borrower.name)}</dd>
-              <dt><i class="fa-solid fa-user-tie"></i> Lender</dt><dd>${esc(loan.owner.name)}</dd>
-              <dt><i class="fa-solid fa-calendar"></i> Rental</dt><dd>${fmtDate(loan.startDate)} → ${fmtDate(loan.endDate)} (${plural(loan.days, 'day')})</dd>
-              <dt><i class="fa-solid fa-handshake"></i> Handover</dt><dd>${fmtHandover(loan.handover.time)}<br><span class="muted">${esc(loan.handover.location || '')}</span></dd>
+              <dt>Borrower</dt><dd>${esc(loan.borrower.name)}</dd>
+              <dt>Lender</dt><dd>${esc(loan.owner.name)}</dd>
+              <dt>Rental</dt><dd>${fmtDate(loan.startDate)} → ${fmtDate(loan.endDate)} (${plural(loan.days, 'day')})</dd>
+              <dt>Handover</dt><dd>${fmtHandover(loan.handover.time)}<br><span class="muted">${esc(loan.handover.location || '')}</span></dd>
             </dl>
             ${loan.message ? `<div class="loan-message"><strong>Borrower:</strong> ${esc(loan.message)}</div>` : ''}
             ${loan.ownerNote ? `<div class="loan-message owner"><strong>Lender:</strong> ${esc(loan.ownerNote)}</div>` : ''}
@@ -702,13 +695,13 @@ const App = (() => {
           </div>
         </div>`;
     } catch (err) {
-      m.body.innerHTML = emptyState('fa-circle-exclamation', err.message);
+      m.body.innerHTML = emptyState(err.message);
     }
   }
 
   async function showReceipt(id) {
-    const m = modal({ title: 'Payment receipt', icon: 'fa-receipt', body: loading(),
-      footer: '<button type="button" class="btn-secondary" data-close>Close</button><button type="button" class="btn-primary" id="printReceipt"><i class="fa-solid fa-print"></i> Print</button>' });
+    const m = modal({ title: 'Payment receipt', body: loading(),
+      footer: '<button type="button" class="btn-secondary" data-close>Close</button><button type="button" class="btn-primary" id="printReceipt">Print</button>' });
     m.el.querySelector('#printReceipt').addEventListener('click', () => {
       document.body.classList.add('printing-receipt');
       window.print();
@@ -720,7 +713,6 @@ const App = (() => {
       m.body.innerHTML = `
         <div class="receipt" id="receipt">
           <div class="receipt-head">
-            <div class="brand-icon" style="width:40px;height:40px;background:var(--blue-primary);color:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-screwdriver-wrench"></i></div>
             <div><strong>Campus Hardware Lending System</strong><small>Official payment receipt · simulated gateway</small></div>
           </div>
           <dl class="info-list">
@@ -738,7 +730,7 @@ const App = (() => {
             <div><strong>${esc(TX_LABEL[t.type])}</strong><small>${esc(t.reference)} · ${fmtDateTime(t.createdAt)}</small></div><span>−${money(t.amount)}</span></li>`).join('')}</ul>
           <p class="field-hint" style="text-align:center;margin-top:14px;">The rental fee is released to the lender when the handover PIN is verified. The deposit is refunded after the return is inspected, unless a dispute is upheld.</p>
         </div>`;
-    } catch (err) { m.body.innerHTML = emptyState('fa-circle-exclamation', err.message); }
+    } catch (err) { m.body.innerHTML = emptyState(err.message); }
   }
 
   /* ── Shell (sidebar + topbar) ───────────────────── */
@@ -748,8 +740,7 @@ const App = (() => {
 
     const nav = NAV[user.role === 'admin' ? 'admin' : 'student'].map(item => item.section
       ? `<div class="nav-section-label">${item.section}</div>`
-      : `<a href="${item.page}.html" class="nav-item ${item.page === page ? 'active' : ''}" ${item.page === page ? 'aria-current="page"' : ''}>
-           <i class="fa-solid ${item.icon}" aria-hidden="true"></i><span>${item.label}</span>
+      : `<a href="${item.page}.html" class="nav-item ${item.page === page ? 'active' : ''}" ${item.page === page ? 'aria-current="page"' : ''}><span>${item.label}</span>
            ${item.badge ? `<span class="nav-count" data-badge="${item.badge}" hidden></span>` : ''}
          </a>`).join('');
 
@@ -758,12 +749,11 @@ const App = (() => {
     sidebar.id = 'sidebar';
     sidebar.innerHTML = `
       <div class="sidebar-brand">
-        <div class="brand-icon"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></div>
         <div class="brand-text"><span class="brand-top">Campus</span><span class="brand-bot">Hardware Lending<br />System</span></div>
       </div>
       <nav class="sidebar-nav" aria-label="Main navigation">${nav}</nav>
       <div class="sidebar-footer">
-        <a href="#" class="nav-item" data-logout><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Log Out</span></a>
+        <a href="#" class="nav-item" data-logout><span>Log Out</span></a>
       </div>`;
 
     const overlay = document.createElement('div');
@@ -778,8 +768,7 @@ const App = (() => {
       const item = NAV[role].find(n => n.page === key);
       if (!item) return '';
       const active = item.page === page;
-      return `<a href="${item.page}.html" class="quick-tab ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${esc(item.label)}">
-                <i class="fa-solid ${item.icon}" aria-hidden="true"></i><span>${QUICK_LABEL[item.page] || item.label}</span>
+      return `<a href="${item.page}.html" class="quick-tab ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${esc(item.label)}"><span>${QUICK_LABEL[item.page] || item.label}</span>
                 ${item.badge ? `<span class="nav-count" data-badge="${item.badge}" hidden></span>` : ''}
               </a>`;
     }).join('');
@@ -788,17 +777,14 @@ const App = (() => {
     topbar.className = 'topbar';
     topbar.innerHTML = `
       <div class="topbar-left">
-        <button class="hamburger" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
-        <div class="breadcrumb"><span>Home</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i><span class="active">${esc(title)}</span></div>
+        <button class="hamburger" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">&#9776;</button>
+        <div class="breadcrumb"><span>Home</span><span>/</span><span class="active">${esc(title)}</span></div>
       </div>
       <div class="topbar-center">
         <nav class="quick-tabs" aria-label="Quick navigation">${quickTabs}</nav>
       </div>
       <div class="topbar-right">
         ${user.role === 'student' ? `<span class="topbar-trust" title="Your Trust Points">${trustBadge(user.trustPoints)}</span>` : ''}
-        <a href="notifications.html" class="topbar-icon-btn" aria-label="Notifications">
-          <i class="fa-solid fa-bell"></i><span class="icon-badge" data-badge="unread" hidden></span>
-        </a>
         <div class="user-menu" id="userMenu">
           <button class="user-avatar-btn" data-toggle-user aria-label="User menu" aria-haspopup="true">
             <span id="topbarAvatar">${avatar(user)}</span>
@@ -806,13 +792,12 @@ const App = (() => {
               <span class="user-name">${esc(user.fullName)}</span>
               <span class="user-role">${user.role === 'admin' ? 'Administrator' : 'Student'}</span>
             </div>
-            <i class="fa-solid fa-chevron-down user-chevron"></i>
           </button>
           <div class="user-dropdown">
-            <a href="profile.html" class="dropdown-item"><i class="fa-solid fa-user"></i> My Profile</a>
-            <a href="notifications.html" class="dropdown-item"><i class="fa-solid fa-bell"></i> Notifications</a>
+            <a href="profile.html" class="dropdown-item">My Profile</a>
+            <a href="notifications.html" class="dropdown-item">Notifications</a>
             <div class="dropdown-divider"></div>
-            <button class="dropdown-item danger" data-logout><i class="fa-solid fa-right-from-bracket"></i> Log Out</button>
+            <button class="dropdown-item danger" data-logout>Log Out</button>
           </div>
         </div>
       </div>`;
@@ -906,7 +891,7 @@ const App = (() => {
 
   async function logout() {
     const ok = await confirm({
-      title: 'Log out?', icon: 'fa-right-from-bracket', danger: true, confirmText: 'Log Out',
+      title: 'Log out?', danger: true, confirmText: 'Log Out',
       message: 'Are you sure you want to log out of Campus Hardware Lending System?',
     });
     if (!ok) return;
@@ -965,9 +950,9 @@ const App = (() => {
     const strip = document.createElement('div');
     strip.className = 'demo-strip';
     strip.setAttribute('role', 'note');
-    strip.innerHTML = `<i class="fa-solid fa-flask" aria-hidden="true"></i>
+    strip.innerHTML = `
       <span>Demo site – data resets from time to time.</span>
-      <button type="button" aria-label="Dismiss"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`;
+      <button type="button" aria-label="Dismiss">&times;</button>`;
     strip.querySelector('button').addEventListener('click', () => {
       strip.remove();
       try { sessionStorage.setItem('chh_demo_strip_closed', '1'); } catch { /* ignore */ }

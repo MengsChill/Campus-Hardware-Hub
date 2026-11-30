@@ -16,18 +16,18 @@ App.ready(async () => {
     const statusBadge = { active: 'badge-green', suspended: 'badge-red', deactivated: 'badge-gray' }[u.status];
     const actions = u.isSelf ? '<span class="muted">This is you</span>' : `
       <div class="btn-row">
-        <button type="button" class="btn-sm" data-act="view"><i class="fa-solid fa-id-badge"></i> Profile</button>
-        ${u.flagged && u.status === 'active' ? '<button type="button" class="btn-sm primary" data-act="review"><i class="fa-solid fa-flag"></i> Review flag</button>' : ''}
+        <button type="button" class="btn-sm" data-act="view">Profile</button>
+        ${u.flagged && u.status === 'active' ? '<button type="button" class="btn-sm primary" data-act="review">Review flag</button>' : ''}
         ${u.status === 'active'
-          ? '<button type="button" class="btn-sm danger" data-act="suspend"><i class="fa-solid fa-user-slash"></i> Suspend</button>'
-          : `<button type="button" class="btn-sm success" data-act="activate"><i class="fa-solid fa-user-check"></i> ${u.status === 'deactivated' ? 'Restore' : 'Reactivate'}</button>`}
+          ? '<button type="button" class="btn-sm danger" data-act="suspend">Suspend</button>'
+          : `<button type="button" class="btn-sm success" data-act="activate">${u.status === 'deactivated' ? 'Restore' : 'Reactivate'}</button>`}
         ${u.role === 'student'
-          ? '<button type="button" class="btn-sm" data-act="promote"><i class="fa-solid fa-user-shield"></i> Make admin</button>'
-          : '<button type="button" class="btn-sm" data-act="demote"><i class="fa-solid fa-user-graduate"></i> Make student</button>'}
+          ? '<button type="button" class="btn-sm" data-act="promote">Make admin</button>'
+          : '<button type="button" class="btn-sm" data-act="demote">Make student</button>'}
       </div>`;
     return `
       <tr data-id="${u.id}" class="${u.flagged && u.status === 'active' ? 'row-flagged' : ''}">
-        <td><div class="owner-chip">${App.avatar(u)}<div class="cell-stack"><span class="tool-name">${esc(u.fullName)} ${u.flagged && u.status === 'active' ? '<i class="fa-solid fa-flag" style="color:#DC2626;" title="Flagged"></i>' : ''}</span><small>${esc(u.email)}</small></div></div></td>
+        <td><div class="owner-chip">${App.avatar(u)}<div class="cell-stack"><span class="tool-name">${esc(u.fullName)} ${u.flagged && u.status === 'active' ? '<span class="badge badge-red">Flagged</span>' : ''}</span><small>${esc(u.email)}</small></div></div></td>
         <td>${u.role === 'admin' ? '<span class="badge badge-purple">Admin</span>' : '<span class="badge badge-blue">Student</span>'}</td>
         <td><span class="badge ${statusBadge}">${esc(u.status)}</span></td>
         <td>${u.role === 'student' ? App.trustBadge(u.trustPoints) : '<span class="muted">—</span>'}</td>
@@ -45,16 +45,16 @@ App.ready(async () => {
     try {
       ({ users } = await App.api('/api/admin/users?' + query));
       document.getElementById('resultCount').textContent = App.plural(users.length, 'user');
-      body.innerHTML = users.length ? users.map(row).join('') : `<tr><td colspan="8">${App.emptyState('fa-users-slash', flaggedOnly.checked ? 'No flagged accounts. Everyone is in good standing.' : 'No users match these filters.')}</td></tr>`;
-    } catch (err) { body.innerHTML = `<tr><td colspan="8">${App.emptyState('fa-circle-exclamation', err.message)}</td></tr>`; }
+      body.innerHTML = users.length ? users.map(row).join('') : `<tr><td colspan="8">${App.emptyState(flaggedOnly.checked ? 'No flagged accounts. Everyone is in good standing.' : 'No users match these filters.')}</td></tr>`;
+    } catch (err) { body.innerHTML = `<tr><td colspan="8">${App.emptyState(err.message)}</td></tr>`; }
   }
 
   async function reviewFlag(user) {
-    const m = App.modal({ title: 'Review flagged account', icon: 'fa-flag', size: 'lg', body: App.loading() });
+    const m = App.modal({ title: 'Review flagged account', size: 'lg', body: App.loading() });
     let p;
-    try { ({ profile: p } = await App.api(`/api/users/${user.id}`)); } catch (err) { m.body.innerHTML = App.emptyState('fa-circle-exclamation', err.message); return; }
+    try { ({ profile: p } = await App.api(`/api/users/${user.id}`)); } catch (err) { m.body.innerHTML = App.emptyState(err.message); return; }
     m.body.innerHTML = `
-      <div class="notice danger" style="margin-bottom:14px;"><i class="fa-solid fa-flag"></i><div><strong>${esc(p.fullName)} has ${p.trustPoints} Trust Points</strong>The system flagged this account automatically because it dropped below the threshold. Decide whether to suspend it.</div></div>
+      <div class="notice danger" style="margin-bottom:14px;"><div><strong>${esc(p.fullName)} has ${p.trustPoints} Trust Points</strong>The system flagged this account automatically because it dropped below the threshold. Decide whether to suspend it.</div></div>
       <div class="mini-stats">
         <div><strong>${p.completed}</strong><span>Completed bookings</span></div>
         <div><strong>${p.rating.average ?? '—'}</strong><span>Average rating</span></div>
@@ -67,8 +67,8 @@ App.ready(async () => {
         <span class="error-msg" id="flagNoteErr"></span></div>`;
     const foot = document.createElement('div');
     foot.className = 'app-modal-footer';
-    foot.innerHTML = `<button type="button" class="btn-secondary" data-flag="clear"><i class="fa-solid fa-check"></i> Keep active (clear flag)</button>
-                      <button type="button" class="btn-primary btn-danger" data-flag="suspend"><i class="fa-solid fa-user-slash"></i> Suspend account</button>`;
+    foot.innerHTML = `<button type="button" class="btn-secondary" data-flag="clear">Keep active (clear flag)</button>
+                      <button type="button" class="btn-primary btn-danger" data-flag="suspend">Suspend account</button>`;
     m.el.querySelector('.app-modal').appendChild(foot);
     foot.querySelectorAll('[data-flag]').forEach(btn => btn.addEventListener('click', async () => {
       App.clearFieldErrors(m.el);

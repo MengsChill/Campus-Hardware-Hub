@@ -23,7 +23,7 @@ App.ready(async user => {
   try {
     data = await App.api('/api/me/dashboard');
   } catch (err) {
-    document.getElementById('dashBody').innerHTML = App.emptyState('fa-circle-exclamation', err.message);
+    document.getElementById('dashBody').innerHTML = App.emptyState(err.message);
     return;
   }
   const isAdmin = data.role === 'admin';
@@ -43,11 +43,11 @@ App.ready(async user => {
 
   if (data.flagged) {
     document.getElementById('dashNotice').insertAdjacentHTML('beforeend',
-      `<div class="notice danger"><i class="fa-solid fa-flag"></i><div><strong>Your account is under review</strong>Your Trust Points fell below 50. Return items on time and avoid disputes to rebuild your standing. <a href="profile.html" style="font-weight:700;text-decoration:underline;">See history</a></div></div>`);
+      `<div class="notice danger"><div><strong>Your account is under review</strong>Your Trust Points fell below 50. Return items on time and avoid disputes to rebuild your standing. <a href="profile.html" style="font-weight:700;text-decoration:underline;">See history</a></div></div>`);
   }
   if (data.blocked) {
     document.getElementById('dashNotice').insertAdjacentHTML('beforeend',
-      `<div class="notice danger"><i class="fa-solid fa-circle-exclamation"></i><div><strong>Borrowing is paused</strong>${esc(data.blocked)} <a href="my-loans.html" style="font-weight:700;text-decoration:underline;">Go to My Bookings</a></div></div>`);
+      `<div class="notice danger"><div><strong>Borrowing is paused</strong>${esc(data.blocked)} <a href="my-loans.html" style="font-weight:700;text-decoration:underline;">Go to My Bookings</a></div></div>`);
   }
 
   /* Stats */
@@ -90,16 +90,16 @@ App.ready(async user => {
             <td>${esc(l.borrower.name)}</td><td>${esc(l.owner.name)}</td>
             <td>${App.money(l.cost.total)}</td><td>${App.statusBadge(l.status, true)}</td>
           </tr>`).join('')}</tbody>
-      </table></div>` : App.emptyState('fa-box-open', 'No bookings yet.');
+      </table></div>` : App.emptyState('No bookings yet.');
 
     document.getElementById('sideCardTitle').innerHTML = 'Flagged accounts';
     document.getElementById('sideCardBody').innerHTML = (data.flaggedUsers.length
       ? `<div class="action-list">${data.flaggedUsers.map(u => `<a href="manage-users.html?filter=flagged" class="action-item">${App.avatar(u)}
           <div class="action-item-text"><strong>${esc(u.name)}</strong>Needs review</div>${App.trustBadge(u.trustPoints)}</a>`).join('')}</div>`
-      : App.emptyState('fa-circle-check', 'No flagged accounts.')) + `
+      : App.emptyState('No flagged accounts.')) + `
       <div class="quick-actions" style="margin-top:18px;">
-        <a href="manage-users.html" class="quick-action-btn blue"><div class="qa-icon"><i class="fa-solid fa-users"></i></div><span>Manage Users</span></a>
-        <a href="manage-tools.html" class="quick-action-btn green"><div class="qa-icon"><i class="fa-solid fa-screwdriver-wrench"></i></div><span>Moderate Posts</span></a>
+        <a href="manage-users.html" class="quick-action-btn blue"><span>Manage Users</span></a>
+        <a href="manage-tools.html" class="quick-action-btn green"><span>Moderate Posts</span></a>
       </div>`;
   } else {
     document.getElementById('mainCardTitle').innerHTML = 'My bookings';
@@ -107,7 +107,7 @@ App.ready(async user => {
     document.getElementById('mainCardBody').innerHTML = data.myLoans.length
       ? `<div class="action-list">${data.myLoans.map(l => actionItem(l, 'my-loans.html',
           `From ${esc(l.owner.name)} · ${App.fmtDate(l.startDate)} → ${App.fmtDate(l.endDate)} ${App.daysPill(l)}${l.pin ? ' · <strong>PIN ready</strong>' : ''}`)).join('')}</div>`
-      : App.emptyState('fa-calendar-check', "You don't have any bookings in progress.", '<a href="catalog.html" class="btn-primary"><i class="fa-solid fa-magnifying-glass"></i> Find Hardware</a>');
+      : App.emptyState("You don't have any bookings in progress.", '<a href="catalog.html" class="btn-primary">Find Hardware</a>');
 
     document.getElementById('sideCardTitle').innerHTML = 'Needs your action';
     const dueSoon = data.dueSoon.length ? `
@@ -115,7 +115,7 @@ App.ready(async user => {
       <div class="action-list">${data.dueSoon.map(l => actionItem(l, 'my-loans.html', `Return to ${esc(l.owner.name)} · ${App.daysPill(l)}`)).join('')}</div>` : '';
     document.getElementById('sideCardBody').innerHTML = (data.incoming.length
       ? `<div class="action-list">${data.incoming.map(l => actionItem(l, 'requests.html', `${esc(l.borrower.name)} · ${App.fmtDate(l.startDate)} → ${App.fmtDate(l.endDate)}`)).join('')}</div>`
-      : App.emptyState('fa-mug-hot', 'Nothing to do. Bookings for your hardware will show up here.')) + dueSoon;
+      : App.emptyState('Nothing to do. Bookings for your hardware will show up here.')) + dueSoon;
   }
 
   /* Latest tools */
@@ -125,18 +125,17 @@ App.ready(async user => {
     : 'Available to rent';
   tools.innerHTML = data.latestTools.length
     ? data.latestTools.map(toolTile).join('')
-    : `<div style="grid-column:1/-1;">${App.emptyState('fa-box-open', 'No hardware available right now.',
-        isAdmin ? '' : '<a href="my-tools.html?new=1" class="btn-primary"><i class="fa-solid fa-plus"></i> List Hardware</a>')}</div>`;
+    : `<div style="grid-column:1/-1;">${App.emptyState('No hardware available right now.',
+        isAdmin ? '' : '<a href="my-tools.html?new=1" class="btn-primary">List Hardware</a>')}</div>`;
   bindToolTiles(tools, () => location.reload());
 
   /* Notifications */
   document.getElementById('notifList').innerHTML = data.notifications.length
     ? data.notifications.map(n => `
         <a href="${esc(n.link || 'notifications.html')}" class="notif-item ${n.read ? '' : 'unread'}">
-          <div class="notif-icon" style="background:var(--blue-pale);color:var(--blue-primary);"><i class="fa-solid ${esc(n.icon)}"></i></div>
           <div class="notif-info"><div class="notif-title">${esc(n.title)}</div><div class="notif-body">${esc(n.body)}</div><div class="notif-time">${App.timeAgo(n.createdAt)}</div></div>
         </a>`).join('')
-    : App.emptyState('fa-bell-slash', 'No notifications yet.');
+    : App.emptyState('No notifications yet.');
 
   /* Activity */
   document.getElementById('activityFeed').innerHTML = data.activity.length
@@ -146,5 +145,5 @@ App.ready(async user => {
           <div class="act-text"><strong>${esc(who)}</strong> ${ACTIVITY_VERBS[a.action] || esc(a.action)} <strong>${esc(a.tool)}</strong></div>
           <div class="act-time">${App.fmtDateTime(a.createdAt)}</div></div></div>`;
       }).join('')
-    : App.emptyState('fa-timeline', 'No activity yet.');
+    : App.emptyState('No activity yet.');
 });

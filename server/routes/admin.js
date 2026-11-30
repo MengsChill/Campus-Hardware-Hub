@@ -66,7 +66,7 @@ router.post('/users/:id/flag-review', (req, res) => {
     return res.json({ message: `${user.full_name} has been suspended and signed out.` });
   }
   db.prepare('UPDATE users SET flagged = 0 WHERE id = ?').run(user.id);
-  notify(user.id, 'Account reviewed', `An admin reviewed your account after your Trust Points fell below ${config.TRUST_FLAG_BELOW}. No action was taken: ${note}. Please keep returning items on time.`, 'fa-user-check', 'profile.html');
+  notify(user.id, 'Account reviewed', `An admin reviewed your account after your Trust Points fell below ${config.TRUST_FLAG_BELOW}. No action was taken: ${note}. Please keep returning items on time.`, 'profile.html');
   res.json({ message: `Flag cleared. ${user.full_name} stays active and will be flagged again if their points drop further.` });
 });
 
@@ -76,7 +76,7 @@ router.post('/users/:id/status', (req, res) => {
   if (status === 'suspended') suspend(user);
   else {
     db.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(user.id);
-    notify(user.id, 'Account reactivated', 'Your account has been reactivated by the admin.', 'fa-user-check');
+    notify(user.id, 'Account reactivated', 'Your account has been reactivated by the admin.');
   }
   res.json({ message: status === 'suspended' ? `${user.full_name} has been suspended and signed out.` : `${user.full_name} has been reactivated.` });
 });
@@ -89,7 +89,7 @@ router.post('/users/:id/role', (req, res) => {
     if (open) fail(409, `${user.full_name} still has bookings in progress. They must be finished before promotion.`);
   }
   db.prepare('UPDATE users SET role = ?, flagged = 0 WHERE id = ?').run(role, user.id);
-  notify(user.id, 'Account role changed', role === 'admin' ? 'You have been given admin access.' : 'Your admin access has been removed.', 'fa-user-shield');
+  notify(user.id, 'Account role changed', role === 'admin' ? 'You have been given admin access.' : 'Your admin access has been removed.');
   res.json({ message: role === 'admin' ? `${user.full_name} is now an admin.` : `${user.full_name} is now a student.` });
 });
 

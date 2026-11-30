@@ -19,25 +19,25 @@ App.ready(async () => {
           <div class="loan-card-head">
             <span class="loan-card-title">${esc(tool.name)}</span>
             ${App.availabilityBadge(tool)}
-            ${tool.pendingCount ? `<a href="requests.html" class="badge badge-orange"><i class="fa-solid fa-inbox"></i> ${App.plural(tool.pendingCount, 'request')}</a>` : ''}
+            ${tool.pendingCount ? `<a href="requests.html" class="badge badge-orange">${App.plural(tool.pendingCount, 'request')}</a>` : ''}
           </div>
           <div class="loan-meta">
-            <span><i class="fa-solid fa-money-bill"></i><strong>${App.money(tool.dailyRate)}</strong>/day · deposit ${App.money(tool.deposit)}</span>
-            <span><i class="fa-solid fa-tag"></i>${esc(tool.categoryName)}</span>
-            <span><i class="fa-solid fa-star-half-stroke"></i>${esc(tool.conditionName)}</span>
-            <span><i class="fa-solid fa-location-dot"></i>${esc(tool.location)}</span>
-            <span><i class="fa-solid fa-rotate"></i>Rented ${App.plural(tool.timesBorrowed, 'time')}</span>
+            <span><strong>${App.money(tool.dailyRate)}</strong>/day · deposit ${App.money(tool.deposit)}</span>
+            <span>${esc(tool.categoryName)}</span>
+            <span>${esc(tool.conditionName)}</span>
+            <span>${esc(tool.location)}</span>
+            <span>Rented ${App.plural(tool.timesBorrowed, 'time')}</span>
             ${App.stars(tool.rating.average, { count: tool.rating.count, size: 'sm' })}
           </div>
           <p style="font-size:13px;color:var(--gray-500);">${esc(tool.description.length > 160 ? tool.description.slice(0, 160) + '…' : tool.description)}</p>
-          ${!tool.image ? '<p class="field-hint" style="color:#B45309;"><i class="fa-solid fa-camera"></i> Add photos so borrowers can see the item.</p>' : ''}
+          ${!tool.image ? '<p class="field-hint" style="color:#B45309;">Add photos so borrowers can see the item.</p>' : ''}
         </div>
         <div class="loan-actions">
-          <button type="button" class="btn-sm primary" data-act="edit"><i class="fa-solid fa-pen"></i> Edit</button>
+          <button type="button" class="btn-sm primary" data-act="edit">Edit</button>
           ${tool.status === 'maintenance'
-            ? '<button type="button" class="btn-sm success" data-act="available"><i class="fa-solid fa-circle-check"></i> Mark available</button>'
-            : `<button type="button" class="btn-sm" data-act="maintenance" ${onLoan ? 'disabled title="Item is on loan"' : ''}><i class="fa-solid fa-wrench"></i> Under maintenance</button>`}
-          <button type="button" class="btn-sm danger" data-act="remove" ${onLoan ? 'disabled title="Cannot remove while on loan"' : ''}><i class="fa-solid fa-trash"></i> Remove</button>
+            ? '<button type="button" class="btn-sm success" data-act="available">Mark available</button>'
+            : `<button type="button" class="btn-sm" data-act="maintenance" ${onLoan ? 'disabled title="Item is on loan"' : ''}>Under maintenance</button>`}
+          <button type="button" class="btn-sm danger" data-act="remove" ${onLoan ? 'disabled title="Cannot remove while on loan"' : ''}>Remove</button>
         </div>
       </article>`;
   }
@@ -48,9 +48,9 @@ App.ready(async () => {
       ({ tools } = await App.api('/api/tools?scope=mine'));
       document.getElementById('toolCount').textContent = App.plural(tools.length, 'listing');
       list.innerHTML = tools.length ? tools.map(card).join('')
-        : `<div class="empty-card">${App.emptyState('fa-toolbox', "You haven't listed any hardware yet. Rent out tools you own and earn from them.",
-            '<button type="button" class="btn-primary" data-new-tool><i class="fa-solid fa-plus"></i> Add Your First Listing</button>')}</div>`;
-    } catch (err) { list.innerHTML = App.emptyState('fa-circle-exclamation', err.message); }
+        : `<div class="empty-card">${App.emptyState("You haven't listed any hardware yet. Rent out tools you own and earn from them.",
+            '<button type="button" class="btn-primary" data-new-tool>Add Your First Listing</button>')}</div>`;
+    } catch (err) { list.innerHTML = App.emptyState(err.message); }
   }
 
   async function openForm(summary = null) {
@@ -62,7 +62,7 @@ App.ready(async () => {
     const rm = sen => (sen / 100).toFixed(2);
 
     const m = App.modal({
-      title: tool ? 'Edit listing' : 'Add a listing', icon: tool ? 'fa-pen' : 'fa-plus', size: 'lg',
+      title: tool ? 'Edit listing' : 'Add a listing', size: 'lg',
       body: `
         <form id="toolForm" novalidate>
           <div class="form-group">
@@ -107,7 +107,7 @@ App.ready(async () => {
       const rate = Number(m.el.querySelector('#tRate').value) || 0;
       const dep = Number(m.el.querySelector('#tDeposit').value) || 0;
       m.el.querySelector('#tPreview').innerHTML = rate || dep
-        ? `<p class="field-hint"><i class="fa-solid fa-calculator"></i> A 3-day booking would cost the borrower <strong>RM ${(rate * 3).toFixed(2)}</strong> rental + <strong>RM ${dep.toFixed(2)}</strong> deposit. You receive the rental fee when you verify the handover PIN.</p>` : '';
+        ? `<p class="field-hint">A 3-day booking would cost the borrower <strong>RM ${(rate * 3).toFixed(2)}</strong> rental + <strong>RM ${dep.toFixed(2)}</strong> deposit. You receive the rental fee when you verify the handover PIN.</p>` : '';
     };
     m.el.querySelectorAll('#tRate, #tDeposit').forEach(el => el.addEventListener('input', preview));
     preview();
@@ -140,7 +140,7 @@ App.ready(async () => {
     return new Promise(resolve => {
       let done = false;
       const m = App.modal({
-        title: 'Remove listing', icon: 'fa-trash',
+        title: 'Remove listing',
         body: `
           <p style="font-size:14px;color:var(--gray-700);margin-bottom:14px;">Remove "<strong>${esc(tool.name)}</strong>" from the catalog? Unconfirmed bookings will be declined and refunded. Past bookings stay in the history.</p>
           <div class="form-group"><label>Reason</label>

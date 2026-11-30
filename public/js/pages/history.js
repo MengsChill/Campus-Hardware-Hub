@@ -15,7 +15,7 @@ App.ready(async () => {
     });
     const loans = data[current];
     list.innerHTML = loans.length ? loans.map(loanCard).join('')
-      : `<div class="empty-card">${App.emptyState('fa-clock-rotate-left', current === 'borrowed' ? 'No finished bookings as a borrower yet.' : 'No finished bookings as a lender yet.')}</div>`;
+      : `<div class="empty-card">${App.emptyState(current === 'borrowed' ? 'No finished bookings as a borrower yet.' : 'No finished bookings as a lender yet.')}</div>`;
   }
 
   async function load() {
@@ -25,7 +25,7 @@ App.ready(async () => {
       data.borrowed = borrowed.loans;
       data.lent = lent.loans;
       render();
-    } catch (err) { list.innerHTML = App.emptyState('fa-circle-exclamation', err.message); }
+    } catch (err) { list.innerHTML = App.emptyState(err.message); }
   }
 
   tabs.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { current = t.dataset.tab; render(); } });

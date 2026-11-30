@@ -42,11 +42,10 @@ function showToast(message, type = 'default') {
 
 function togglePassword(inputId, btn) {
   const input = document.getElementById(inputId);
-  const icon  = btn.querySelector('i');
   if (!input) return;
   const show = input.type === 'password';
   input.type = show ? 'text' : 'password';
-  icon.classList.replace(show ? 'fa-eye' : 'fa-eye-slash', show ? 'fa-eye-slash' : 'fa-eye');
+  btn.textContent = show ? 'Hide' : 'Show';
   btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 }
 
@@ -78,10 +77,8 @@ function showAlert(id, message, type = 'error') {
   const box = document.getElementById(id);
   if (!box) return;
   if (!message) { box.hidden = true; return; }
-  const icon = type === 'error' ? 'fa-circle-exclamation' : type === 'warning' ? 'fa-lock' : 'fa-circle-check';
   box.className = 'form-alert ' + type;
-  box.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i><span></span>`;
-  box.querySelector('span').textContent = message;
+  box.textContent = message;
   box.hidden = false;
 }
 
@@ -99,7 +96,7 @@ const PASSWORD_REQUIREMENTS = [
 function renderRequirementList(listEl) {
   listEl.innerHTML = PASSWORD_REQUIREMENTS.map(([key, text]) => `
     <li class="req-item" data-req="${key}">
-      <span class="req-icon"><i class="fa-solid fa-circle" aria-hidden="true"></i></span>
+      <span class="req-icon"></span>
       <span>${text}</span>
     </li>`).join('');
 }
@@ -120,10 +117,9 @@ function bindPasswordFeedback(els, getContext) {
 
     els.list.querySelectorAll('.req-item').forEach(item => {
       const met  = checks[item.dataset.req];
-      const icon = item.querySelector('i');
       item.classList.toggle('met', typing && met);
       item.classList.toggle('unmet', typing && !met);
-      icon.className = 'fa-solid ' + (!typing ? 'fa-circle' : met ? 'fa-check' : 'fa-xmark');
+      item.querySelector('.req-icon').textContent = !typing ? '' : met ? '\u2713' : '\u2717';
     });
 
     if (!els.wrap) return;

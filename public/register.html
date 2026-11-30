@@ -7,7 +7,6 @@
   <meta name="theme-color" content="#1565C0" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
 </head>
 <body class="auth-page">
 
@@ -18,9 +17,6 @@
     <!-- Left Panel -->
     <aside class="auth-left">
       <div class="brand">
-        <div class="brand-icon">
-          <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
-        </div>
         <h1 class="brand-name">Campus<br><span>Hardware Lending System</span></h1>
       </div>
       <div class="left-tagline">
@@ -48,10 +44,10 @@
         <!-- Account type -->
         <div class="role-tabs" id="roleTabs" role="tablist" aria-label="Account type">
           <button type="button" class="role-tab active" data-role="student" role="tab" aria-selected="true" onclick="switchRole(this)">
-            <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Student
+            Student
           </button>
           <button type="button" class="role-tab" data-role="admin" role="tab" aria-selected="false" onclick="switchRole(this)">
-            <i class="fa-solid fa-user-shield" aria-hidden="true"></i> Admin
+            Admin
           </button>
         </div>
 
@@ -60,9 +56,8 @@
           <div class="form-group" style="margin-bottom:0;">
             <label for="secretCode">Admin secret code</label>
             <div class="input-wrapper">
-              <i class="fa-solid fa-key input-icon" aria-hidden="true"></i>
               <input type="password" id="secretCode" placeholder="Code provided by the system administrator" autocomplete="off" />
-              <button type="button" class="toggle-pw" onclick="togglePassword('secretCode', this)" aria-label="Show code"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+              <button type="button" class="toggle-pw" onclick="togglePassword('secretCode', this)" aria-label="Show code">Show</button>
             </div>
             <span class="field-hint">Checked on the server. After 5 wrong attempts, admin registration is locked for 15 minutes.</span>
             <span class="error-msg" id="secretCodeErr" aria-live="polite"></span>
@@ -73,12 +68,11 @@
 
           <!-- Personal details -->
           <fieldset class="form-section">
-            <legend class="form-section-title"><i class="fa-solid fa-user" aria-hidden="true"></i> Personal details</legend>
+            <legend class="form-section-title">Personal details</legend>
 
             <div class="form-group">
               <label for="fullName">Full name</label>
               <div class="input-wrapper">
-                <i class="fa-solid fa-user input-icon" aria-hidden="true"></i>
                 <input type="text" id="fullName" placeholder="As shown on your student card" autocomplete="name" maxlength="80" required />
               </div>
               <span class="error-msg" id="fullNameErr" aria-live="polite"></span>
@@ -88,7 +82,6 @@
               <div class="form-group">
                 <label for="email" id="emailLabel">University email</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-envelope input-icon" aria-hidden="true"></i>
                   <input type="email" id="email" placeholder="yourname@student.tarc.edu.my" autocomplete="email" maxlength="120" required />
                 </div>
                 <span class="error-msg" id="emailErr" aria-live="polite"></span>
@@ -97,7 +90,6 @@
               <div class="form-group">
                 <label for="phone">Phone number</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-phone input-icon" aria-hidden="true"></i>
                   <input type="tel" id="phone" placeholder="011-12345678" autocomplete="tel" inputmode="tel" required />
                 </div>
                 <span class="error-msg" id="phoneErr" aria-live="polite"></span>
@@ -107,7 +99,6 @@
             <div class="form-group">
               <label for="whatsapp">WhatsApp number <button type="button" class="link-btn inline" id="sameAsPhone">Same as phone</button></label>
               <div class="input-wrapper">
-                <i class="fa-brands fa-whatsapp input-icon" aria-hidden="true"></i>
                 <input type="tel" id="whatsapp" placeholder="Used by borrowers and lenders to arrange handovers" inputmode="tel" />
               </div>
               <span class="error-msg" id="whatsappErr" aria-live="polite"></span>
@@ -116,13 +107,12 @@
 
           <!-- Campus details -->
           <fieldset class="form-section">
-            <legend class="form-section-title"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> Campus details</legend>
+            <legend class="form-section-title">Campus details</legend>
 
             <div class="form-row-2col">
               <div class="form-group">
                 <label for="campusId" id="campusIdLabel">Student ID</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-id-card input-icon" aria-hidden="true"></i>
                   <input type="text" id="campusId" placeholder="e.g. 21WMR12345" autocomplete="off" maxlength="15" required />
                 </div>
                 <span class="error-msg" id="campusIdErr" aria-live="polite"></span>
@@ -131,7 +121,6 @@
               <div class="form-group" id="departmentGroup">
                 <label for="department" id="deptLabel">Course / Programme</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-book input-icon" aria-hidden="true"></i>
                   <select id="department" required></select>
                 </div>
                 <span class="error-msg" id="departmentErr" aria-live="polite"></span>
@@ -141,34 +130,28 @@
 
           <!-- Security -->
           <fieldset class="form-section">
-            <legend class="form-section-title"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Security</legend>
+            <legend class="form-section-title">Security</legend>
 
             <div class="form-row-2col">
               <div class="form-group">
                 <label for="newPassword">Password</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-lock input-icon" aria-hidden="true"></i>
                   <input type="password" id="newPassword" placeholder="Create a password" autocomplete="new-password" maxlength="128" aria-describedby="pwRequirements" required />
-                  <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password">
-                    <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                  </button>
+                  <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password">Show</button>
                 </div>
                 <div class="strength-bar-wrap" id="strengthWrap" hidden>
                   <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
                   <span class="strength-label" id="strengthLabel"></span>
                 </div>
-                <span class="caps-warning" data-for="newPassword" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Caps Lock is on</span>
+                <span class="caps-warning" data-for="newPassword" hidden>Caps Lock is on</span>
                 <span class="error-msg" id="newPasswordErr" aria-live="polite"></span>
               </div>
 
               <div class="form-group">
                 <label for="confirmPassword">Confirm password</label>
                 <div class="input-wrapper">
-                  <i class="fa-solid fa-lock input-icon" aria-hidden="true"></i>
                   <input type="password" id="confirmPassword" placeholder="Re-enter your password" autocomplete="new-password" maxlength="128" required />
-                  <button type="button" class="toggle-pw" onclick="togglePassword('confirmPassword', this)" aria-label="Show password">
-                    <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                  </button>
+                  <button type="button" class="toggle-pw" onclick="togglePassword('confirmPassword', this)" aria-label="Show password">Show</button>
                 </div>
                 <span class="error-msg" id="confirmPasswordErr" aria-live="polite"></span>
               </div>
@@ -188,14 +171,13 @@
 
           <button type="submit" class="btn-primary btn-full" id="registerBtn">
             <span class="btn-text">Create Account</span>
-            <i class="fa-solid fa-user-check btn-icon" aria-hidden="true"></i>
           </button>
 
         </form>
 
         <div class="auth-divider"><span>Already have an account?</span></div>
         <a href="login.html" class="btn-secondary btn-full">
-          <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Sign In Instead
+          Sign In Instead
         </a>
 
       </div>
@@ -211,14 +193,12 @@
   <div class="modal-overlay" id="successModal">
     <div class="modal-card success-modal" role="dialog" aria-modal="true" aria-labelledby="successTitle">
       <div class="success-animation">
-        <div class="success-circle">
-          <i class="fa-solid fa-check" aria-hidden="true"></i>
-        </div>
+        <div class="success-circle">&check;</div>
       </div>
       <h3 id="successTitle">Account created!</h3>
       <p>Your account is ready. Sign in with your campus email and new password to start borrowing.</p>
       <a href="login.html?registered=1" class="btn-primary btn-full">
-        <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Continue to Sign In
+        Continue to Sign In
       </a>
     </div>
   </div>

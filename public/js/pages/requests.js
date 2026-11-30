@@ -22,8 +22,8 @@ App.ready(async () => {
     const shown = loans.filter(l => GROUPS[current].statuses.includes(l.status));
     list.innerHTML = shown.length
       ? shown.map(loanCard).join('')
-      : `<div class="empty-card">${App.emptyState('fa-inbox', GROUPS[current].empty,
-          current === 'action' ? '<a href="my-tools.html" class="btn-primary"><i class="fa-solid fa-toolbox"></i> Manage My Listings</a>' : '')}</div>`;
+      : `<div class="empty-card">${App.emptyState(GROUPS[current].empty,
+          current === 'action' ? '<a href="my-tools.html" class="btn-primary">Manage My Listings</a>' : '')}</div>`;
   }
 
   async function load() {
@@ -32,7 +32,7 @@ App.ready(async () => {
       const { loans: data } = await App.api('/api/loans?as=owner');
       loans = data.filter(l => l.status !== 'awaiting_payment');   // unpaid bookings are not shown to lenders
       render();
-    } catch (err) { list.innerHTML = App.emptyState('fa-circle-exclamation', err.message); }
+    } catch (err) { list.innerHTML = App.emptyState(err.message); }
   }
 
   tabs.addEventListener('click', e => { const tab = e.target.closest('[data-tab]'); if (tab) { current = tab.dataset.tab; render(); } });

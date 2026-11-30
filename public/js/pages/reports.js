@@ -6,35 +6,34 @@ App.ready(async () => {
   const { esc } = App;
   let data;
   try { data = await App.api('/api/admin/reports'); }
-  catch (err) { document.getElementById('reportBody').innerHTML = App.emptyState('fa-circle-exclamation', err.message); return; }
+  catch (err) { document.getElementById('reportBody').innerHTML = App.emptyState(err.message); return; }
   const t = data.totals, f = data.finance;
 
   document.getElementById('reportDate').textContent = `Generated ${App.fmtDateTime(new Date())}`;
 
-  const stat = (color, icon, value, label, detail) => `
+  const stat = (color, value, label, detail) => `
     <div class="stat-card ${color}">
-      <div class="stat-icon"><i class="fa-solid ${icon}"></i></div>
       <div class="stat-body"><div class="stat-value">${value}</div><div class="stat-label">${label}</div></div>
       <div class="stat-trend">${detail}</div>
     </div>`;
   document.getElementById('reportStats').innerHTML = [
-    stat('blue',   'fa-users',               t.students, 'Students',        `${t.flagged} flagged · ${t.suspended} suspended · avg ${t.avgTrust} TP`),
-    stat('green',  'fa-toolbox',             t.listings, 'Active listings', `${t.bookings} paid bookings · ${t.completed} completed`),
-    stat('orange', 'fa-hand-holding',        t.active,   'Bookings in progress', `${t.overdue} overdue`),
-    stat('red',    'fa-scale-balanced',      t.openDisputes, 'Open disputes', `${data.disputes.filter(d => d.status !== 'open').reduce((n, d) => n + d.n, 0)} decided`),
+    stat('blue',   t.students, 'Students',        `${t.flagged} flagged · ${t.suspended} suspended · avg ${t.avgTrust} TP`),
+    stat('green',  t.listings, 'Active listings', `${t.bookings} paid bookings · ${t.completed} completed`),
+    stat('orange', t.active,   'Bookings in progress', `${t.overdue} overdue`),
+    stat('red',    t.openDisputes, 'Open disputes', `${data.disputes.filter(d => d.status !== 'open').reduce((n, d) => n + d.n, 0)} decided`),
   ].join('');
 
   // Escrow & payments (simulated gateway)
   const fin = [
-    ['Collected from borrowers', f.collected, 'fa-arrow-down', 'in'],
-    ['Rental fees released to lenders', f.feesReleased, 'fa-key', 'out'],
-    ['Refunded to borrowers', f.refunded, 'fa-rotate-left', 'out'],
-    ['Deposit deductions to lenders', f.deductions, 'fa-scale-balanced', 'out'],
+    ['Collected from borrowers', f.collected, 'in'],
+    ['Rental fees released to lenders', f.feesReleased, 'out'],
+    ['Refunded to borrowers', f.refunded, 'out'],
+    ['Deposit deductions to lenders', f.deductions, 'out'],
   ];
   document.getElementById('financePanel').innerHTML = `
-    <ul class="ledger finance">${fin.map(([label, amount, icon, dir]) => `
-      <li class="${dir === 'in' ? 'payment' : 'refund'}"><div><strong><i class="fa-solid ${icon}"></i> ${label}</strong></div><span>${dir === 'in' ? '+' : '−'}${App.money(amount)}</span></li>`).join('')}
-      <li class="held"><div><strong><i class="fa-solid fa-lock"></i> Currently held in escrow</strong><small>Paid but not yet released or refunded</small></div><span>${App.money(f.held)}</span></li>
+    <ul class="ledger finance">${fin.map(([label, amount, dir]) => `
+      <li class="${dir === 'in' ? 'payment' : 'refund'}"><div><strong>${label}</strong></div><span>${dir === 'in' ? '+' : '−'}${App.money(amount)}</span></li>`).join('')}
+      <li class="held"><div><strong>Currently held in escrow</strong><small>Paid but not yet released or refunded</small></div><span>${App.money(f.held)}</span></li>
     </ul>`;
 
   // Bookings per month (single series → no legend; the card title names it)
@@ -54,7 +53,7 @@ App.ready(async () => {
       <span class="bar-value">${c.count}</span></div>`).join('')}</div>`;
 
   const rank = (items, render) => items.length ? `<ol class="rank-list">${items.map((it, i) => `<li><span class="rank-num">${i + 1}</span>${render(it)}</li>`).join('')}</ol>`
-    : App.emptyState('fa-chart-simple', 'No data yet.');
+    : App.emptyState('No data yet.');
   document.getElementById('topTools').innerHTML = rank(data.topTools, it =>
     `<div class="cell-stack"><strong>${esc(it.name)}</strong><small>by ${esc(it.owner)}</small></div><span class="rank-value">${App.plural(it.n, 'booking')}</span>`);
   document.getElementById('lowestTrust').innerHTML = rank(data.lowestTrust, it =>
@@ -67,8 +66,8 @@ App.ready(async () => {
       <td>${esc(l.owner.name)}</td>
       <td class="date-cell"><strong>${App.fmtDate(l.endDate)}</strong></td>
       <td>${App.daysPill(l)}</td>
-      <td><button type="button" class="btn-sm" data-act="details"><i class="fa-solid fa-file-lines"></i> Details</button></td>
-    </tr>`).join('') : `<tr><td colspan="6">${App.emptyState('fa-circle-check', 'No overdue items. Everything is on time.')}</td></tr>`;
+      <td><button type="button" class="btn-sm" data-act="details">Details</button></td>
+    </tr>`).join('') : `<tr><td colspan="6">${App.emptyState('No overdue items. Everything is on time.')}</td></tr>`;
 
   document.getElementById('reportBody').addEventListener('click', e => {
     const tr = e.target.closest('[data-loan-id]');

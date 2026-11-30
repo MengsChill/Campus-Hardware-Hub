@@ -24,22 +24,21 @@ App.ready(async user => {
     const myRole = d.viewerRole;
     return `
       <article class="loan-card ${d.status === 'open' ? 'overdue' : ''}" data-dispute-id="${d.id}">
-        <div class="dispute-icon"><i class="fa-solid ${d.type === 'damage' ? 'fa-hammer' : d.type === 'lost' ? 'fa-magnifying-glass' : 'fa-clock'}"></i></div>
         <div>
           <div class="loan-card-head"><span class="loan-card-title">${esc(d.typeName)}</span>${disputeBadge(d.status)}</div>
           <div class="loan-meta">
-            <span><i class="fa-solid fa-toolbox"></i>${esc(d.tool.name)}</span>
+            <span>${esc(d.tool.name)}</span>
             <span>Lender: <strong data-user-id="${d.owner.id}" class="link">${esc(d.owner.name)}</strong></span>
             <span>Borrower: <strong data-user-id="${d.borrower.id}" class="link">${esc(d.borrower.name)}</strong> ${App.trustBadge(d.borrower.trustPoints)}</span>
-            <span><i class="fa-solid fa-money-bill"></i>Claim ${App.money(d.claimAmount)} of ${App.money(d.loan.deposit)}</span>
-            <span><i class="fa-solid fa-hashtag"></i>${esc(d.ref)} · ${esc(d.loan.ref)}</span>
+            <span>Claim ${App.money(d.claimAmount)} of ${App.money(d.loan.deposit)}</span>
+            <span>${esc(d.ref)} · ${esc(d.loan.ref)}</span>
           </div>
           <p class="loan-hint">${esc(d.description.length > 180 ? d.description.slice(0, 180) + '…' : d.description)}</p>
           ${d.decision ? `<div class="loan-message owner"><strong>Decision:</strong> ${App.money(d.decision.deduction)} to the lender${d.decision.penaltyPoints ? ` · −${d.decision.penaltyPoints} Trust Points` : ''} – ${esc(d.decision.note)}</div>` : ''}
-          ${!isAdmin && d.status === 'open' ? `<p class="loan-hint"><i class="fa-solid fa-circle-info"></i> ${myRole === 'borrower' ? 'Add your side of the story and any photos as evidence.' : 'An admin will review the evidence. You can add more details.'}</p>` : ''}
+          ${!isAdmin && d.status === 'open' ? `<p class="loan-hint">${myRole === 'borrower' ? 'Add your side of the story and any photos as evidence.' : 'An admin will review the evidence. You can add more details.'}</p>` : ''}
         </div>
         <div class="loan-actions">
-          <button type="button" class="btn-sm ${isAdmin && d.status === 'open' ? 'primary' : ''}" data-open><i class="fa-solid ${isAdmin && d.status === 'open' ? 'fa-gavel' : 'fa-folder-open'}"></i> ${isAdmin && d.status === 'open' ? 'Review & decide' : 'View case'}</button>
+          <button type="button" class="btn-sm ${isAdmin && d.status === 'open' ? 'primary' : ''}" data-open>${isAdmin && d.status === 'open' ? 'Review & decide' : 'View case'}</button>
         </div>
       </article>`;
   }
@@ -49,21 +48,21 @@ App.ready(async user => {
     tabs.innerHTML = [['open', 'Open'], ['closed', 'Decided'], ['all', 'All']].map(([k, l]) =>
       `<button type="button" class="tab ${k === filter ? 'active' : ''}" data-tab="${k}">${l} <span class="tab-count">${groups[k].length}</span></button>`).join('');
     list.innerHTML = groups[filter].length ? groups[filter].map(card).join('')
-      : `<div class="empty-card">${App.emptyState('fa-scale-balanced', filter === 'open' ? 'No open disputes.' : 'No disputes here.')}</div>`;
+      : `<div class="empty-card">${App.emptyState(filter === 'open' ? 'No open disputes.' : 'No disputes here.')}</div>`;
   }
 
   async function load() {
     list.innerHTML = App.loading();
     try { ({ disputes } = await App.api('/api/disputes')); render(); }
-    catch (err) { list.innerHTML = App.emptyState('fa-circle-exclamation', err.message); }
+    catch (err) { list.innerHTML = App.emptyState(err.message); }
   }
 
   async function openCase(id) {
-    const m = App.modal({ title: 'Dispute case', icon: 'fa-scale-balanced', size: 'lg', body: App.loading() });
+    const m = App.modal({ title: 'Dispute case', size: 'lg', body: App.loading() });
     let statementPhotos;
     const draw = async () => {
       let d;
-      try { ({ dispute: d } = await App.api(`/api/disputes/${id}`)); } catch (err) { m.body.innerHTML = App.emptyState('fa-circle-exclamation', err.message); return; }
+      try { ({ dispute: d } = await App.api(`/api/disputes/${id}`)); } catch (err) { m.body.innerHTML = App.emptyState(err.message); return; }
       const penalty = d.penaltyRules[d.type];
       m.body.innerHTML = `
         <div class="detail-layout">
@@ -72,12 +71,12 @@ App.ready(async user => {
             <div class="detail-title">${esc(d.typeName)}</div>
             <div class="btn-row" style="margin-bottom:12px;">${disputeBadge(d.status)}</div>
             <dl class="info-list">
-              <dt><i class="fa-solid fa-toolbox"></i> Item</dt><dd>${esc(d.tool.name)}</dd>
-              <dt><i class="fa-solid fa-user-tie"></i> Lender</dt><dd>${esc(d.owner.name)}</dd>
-              <dt><i class="fa-solid fa-user"></i> Borrower</dt><dd>${esc(d.borrower.name)} ${App.trustBadge(d.borrower.trustPoints)}</dd>
-              <dt><i class="fa-solid fa-calendar"></i> Rental</dt><dd>${App.fmtDate(d.loan.startDate)} → ${App.fmtDate(d.loan.endDate)}</dd>
-              <dt><i class="fa-solid fa-money-bill"></i> Claim</dt><dd>${App.money(d.claimAmount)} <span class="muted">of ${App.money(d.loan.deposit)} deposit</span></dd>
-              <dt><i class="fa-solid fa-lock"></i> In escrow</dt><dd>${App.money(d.heldDeposit)}</dd>
+              <dt>Item</dt><dd>${esc(d.tool.name)}</dd>
+              <dt>Lender</dt><dd>${esc(d.owner.name)}</dd>
+              <dt>Borrower</dt><dd>${esc(d.borrower.name)} ${App.trustBadge(d.borrower.trustPoints)}</dd>
+              <dt>Rental</dt><dd>${App.fmtDate(d.loan.startDate)} → ${App.fmtDate(d.loan.endDate)}</dd>
+              <dt>Claim</dt><dd>${App.money(d.claimAmount)} <span class="muted">of ${App.money(d.loan.deposit)} deposit</span></dd>
+              <dt>In escrow</dt><dd>${App.money(d.heldDeposit)}</dd>
             </dl>
             <h4 class="section-title">Lender's claim</h4>
             <div class="loan-message">${esc(d.description)}</div>
@@ -99,7 +98,7 @@ App.ready(async user => {
                 <button type="submit" class="btn-primary" style="margin-top:10px;"><span class="btn-text">Submit statement</span></button>
               </form>` : ''}
             ${d.decision ? `<h4 class="section-title">Decision</h4>
-              <div class="notice ${d.status === 'dismissed' ? 'info' : 'success'}"><i class="fa-solid fa-gavel"></i><div>
+              <div class="notice ${d.status === 'dismissed' ? 'info' : 'success'}"><div>
                 <strong>${DISPUTE_STATUS[d.status][1]} by ${esc(d.decision.by || 'admin')} · ${App.fmtDate(d.decision.at)}</strong>
                 ${App.money(d.decision.deduction)} paid to the lender from the deposit${d.decision.penaltyPoints ? `, −${d.decision.penaltyPoints} Trust Points for the borrower` : ', no Trust Point penalty'}.<br>${esc(d.decision.note)}</div></div>` : ''}
             ${isAdmin && d.status === 'open' ? `
@@ -114,9 +113,9 @@ App.ready(async user => {
                   <textarea id="decNote" class="form-control" rows="2" maxlength="500" placeholder="e.g. Photos show damage that was not present at handover."></textarea>
                   <span class="error-msg" id="decNoteErr"></span></div>
                 <div class="btn-row">
-                  <button type="button" class="btn-primary" data-decide="resolve"><i class="fa-solid fa-gavel"></i> Resolve</button>
-                  <button type="button" class="btn-secondary" data-decide="settle"><i class="fa-solid fa-handshake"></i> Close as settled</button>
-                  <button type="button" class="btn-secondary" style="color:#DC2626;" data-decide="dismiss"><i class="fa-solid fa-ban"></i> Dismiss claim</button>
+                  <button type="button" class="btn-primary" data-decide="resolve">Resolve</button>
+                  <button type="button" class="btn-secondary" data-decide="settle">Close as settled</button>
+                  <button type="button" class="btn-secondary" style="color:#DC2626;" data-decide="dismiss">Dismiss claim</button>
                 </div>
                 <p class="field-hint" style="margin-top:8px;"><strong>Resolve</strong>: your decision, penalty applies if ticked. <strong>Settled</strong>: both parties agreed, no penalty. <strong>Dismiss</strong>: invalid claim, full deposit refunded.</p>
               </form>` : ''}
@@ -154,7 +153,7 @@ App.ready(async user => {
         const summary = action === 'dismiss'
           ? `Dismiss this claim? The full ${App.money(d.heldDeposit)} deposit is refunded to ${d.borrower.name}.`
           : `${App.money(body.deduction * 100)} goes to ${d.owner.name} and ${App.money(d.heldDeposit - body.deduction * 100)} is refunded to ${d.borrower.name}.${body.violation ? ` ${penalty} Trust Points will be deducted.` : ''}`;
-        if (!await App.confirm({ title: 'Confirm decision', icon: 'fa-gavel', confirmText: 'Confirm', message: summary })) return;
+        if (!await App.confirm({ title: 'Confirm decision', confirmText: 'Confirm', message: summary })) return;
         try {
           const res = await App.api(`/api/disputes/${id}/${action}`, body);
           showToast(res.message, 'success');

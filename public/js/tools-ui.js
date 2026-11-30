@@ -17,8 +17,8 @@ function toolTile(tool) {
         <div class="tool-tile-name">${esc(tool.name)}</div>
         <div class="tool-price"><strong>${App.money(tool.dailyRate)}</strong><span>/day</span><small>Deposit ${App.money(tool.deposit)}</small></div>
         <div class="tool-tile-meta">
-          <span><i class="fa-solid fa-location-dot"></i> ${esc(tool.location)}</span>
-          <span><i class="fa-solid fa-star-half-stroke"></i> ${esc(tool.conditionName)} · up to ${App.plural(tool.maxDays, 'day')}</span>
+          <span>${esc(tool.location)}</span>
+          <span>${esc(tool.conditionName)} · up to ${App.plural(tool.maxDays, 'day')}</span>
         </div>
         <div class="tool-tile-footer">
           <span class="owner-chip" data-user-id="${tool.owner.id}">${App.avatar(tool.owner, 'sm')}<span>${esc(tool.owner.name)}</span></span>
@@ -38,7 +38,7 @@ function bindToolTiles(root, onChange) {
 async function openToolDetail(toolId, { onChange } = {}) {
   const { esc } = App;
   const user = App.user;
-  const m = App.modal({ title: 'Hardware details', icon: 'fa-toolbox', size: 'lg', body: App.loading() });
+  const m = App.modal({ title: 'Hardware details', size: 'lg', body: App.loading() });
 
   let tool, eligibility = null;
   const load = async () => {
@@ -47,27 +47,27 @@ async function openToolDetail(toolId, { onChange } = {}) {
       user.role === 'student' ? App.api('/api/loans/eligibility') : Promise.resolve(null),
     ]);
   };
-  try { await load(); } catch (err) { m.body.innerHTML = App.emptyState('fa-circle-exclamation', err.message); return; }
+  try { await load(); } catch (err) { m.body.innerHTML = App.emptyState(err.message); return; }
 
   const maxDays = Math.min(tool.maxDays, eligibility?.maxLoanDays || 14);
-  const notice = (type, icon, html) => `<div class="notice ${type}"><i class="fa-solid ${icon}"></i><div>${html}</div></div>`;
+  const notice = (type, html) => `<div class="notice ${type}"><div>${html}</div></div>`;
   const booked = tool.bookedRanges.length
-    ? `<p class="field-hint" style="margin-bottom:10px;"><i class="fa-solid fa-calendar-xmark"></i> Already booked: ${tool.bookedRanges.map(r => `${App.fmtDate(r.start)} → ${App.fmtDate(r.end)}`).join(', ')}</p>` : '';
+    ? `<p class="field-hint" style="margin-bottom:10px;">Already booked: ${tool.bookedRanges.map(r => `${App.fmtDate(r.start)} → ${App.fmtDate(r.end)}`).join(', ')}</p>` : '';
 
   let panel;
   if (user.role === 'admin') {
-    panel = notice('info', 'fa-user-shield', '<strong>Admin view</strong>Admins moderate listings and cannot book hardware.') +
-      (tool.status !== 'removed' ? `<button type="button" class="btn-secondary btn-full" id="adminRemoveTool" style="margin-top:12px;color:#DC2626;"><i class="fa-solid fa-ban"></i> Remove this listing</button>` : '');
+    panel = notice('info', '<strong>Admin view</strong>Admins moderate listings and cannot book hardware.') +
+      (tool.status !== 'removed' ? `<button type="button" class="btn-secondary btn-full" id="adminRemoveTool" style="margin-top:12px;color:#DC2626;">Remove this listing</button>` : '');
   } else if (tool.isMine) {
-    panel = notice('info', 'fa-circle-info', '<strong>This is your listing</strong>Edit it or manage bookings from <a href="my-tools.html" style="font-weight:700;text-decoration:underline;">My Listings</a>.');
+    panel = notice('info', '<strong>This is your listing</strong>Edit it or manage bookings from <a href="my-tools.html" style="font-weight:700;text-decoration:underline;">My Listings</a>.');
   } else if (tool.availability === 'removed') {
-    panel = notice('danger', 'fa-ban', '<strong>Removed</strong>This listing is no longer offered.');
+    panel = notice('danger', '<strong>Removed</strong>This listing is no longer offered.');
   } else if (tool.availability === 'maintenance') {
-    panel = notice('warning', 'fa-wrench', '<strong>Under maintenance</strong>The lender is servicing this item. Check back later.');
+    panel = notice('warning', '<strong>Under maintenance</strong>The lender is servicing this item. Check back later.');
   } else if (tool.myBooking) {
-    panel = notice('info', 'fa-hourglass-half', `<strong>You already booked this item</strong>${esc(App.statusLabel(tool.myBooking.status))} · ${App.fmtDate(tool.myBooking.startDate)} → ${App.fmtDate(tool.myBooking.endDate)}. <a href="${tool.myBooking.status === 'awaiting_payment' ? `checkout.html?booking=${tool.myBooking.id}` : 'my-loans.html'}" style="font-weight:700;text-decoration:underline;">${tool.myBooking.status === 'awaiting_payment' ? 'Complete payment' : 'View in My Bookings'}</a>`);
+    panel = notice('info', `<strong>You already booked this item</strong>${esc(App.statusLabel(tool.myBooking.status))} · ${App.fmtDate(tool.myBooking.startDate)} → ${App.fmtDate(tool.myBooking.endDate)}. <a href="${tool.myBooking.status === 'awaiting_payment' ? `checkout.html?booking=${tool.myBooking.id}` : 'my-loans.html'}" style="font-weight:700;text-decoration:underline;">${tool.myBooking.status === 'awaiting_payment' ? 'Complete payment' : 'View in My Bookings'}</a>`);
   } else if (eligibility?.blocked) {
-    panel = notice('danger', 'fa-circle-exclamation', `<strong>You can't book right now</strong>${esc(eligibility.blocked)}`);
+    panel = notice('danger', `<strong>You can't book right now</strong>${esc(eligibility.blocked)}`);
   } else {
     const start = App.addDays(App.todayStr(), 1);
     panel = `
@@ -102,8 +102,8 @@ async function openToolDetail(toolId, { onChange } = {}) {
           <span class="error-msg" id="bkMessageErr"></span>
         </div>
         <div id="bkCost"></div>
-        <button type="submit" class="btn-primary btn-full" id="bkSubmit" style="margin-top:12px;"><span class="btn-text">Continue to Payment</span> <i class="fa-solid fa-lock btn-icon"></i></button>
-        <p class="field-hint" style="text-align:center;margin-top:8px;"><i class="fa-solid fa-shield-halved"></i> Your payment is held in escrow. Full refund if the lender declines or either side cancels before handover.</p>
+        <button type="submit" class="btn-primary btn-full" id="bkSubmit" style="margin-top:12px;"><span class="btn-text">Continue to Payment</span></button>
+        <p class="field-hint" style="text-align:center;margin-top:8px;">Your payment is held in escrow. Full refund if the lender declines or either side cancels before handover.</p>
       </form>`;
   }
 
@@ -122,12 +122,12 @@ async function openToolDetail(toolId, { onChange } = {}) {
         <p class="detail-desc">${esc(tool.description)}</p>
         ${tool.specs ? `<h4 class="section-title" style="margin-top:0;">Specifications</h4><ul class="spec-list">${tool.specs.split('\n').filter(Boolean).map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
         <dl class="info-list">
-          <dt><i class="fa-solid fa-user"></i> Lender</dt><dd><span class="owner-chip" data-user-id="${tool.owner.id}" style="cursor:pointer;">${App.avatar(tool.owner, 'sm')}<span>${esc(tool.owner.name)}</span></span> ${App.trustBadge(tool.owner.trustPoints)}</dd>
-          <dt><i class="fa-solid fa-star"></i> Lender rating</dt><dd>${App.stars(tool.owner.rating.average, { count: tool.owner.rating.count, size: 'sm' })}</dd>
-          <dt><i class="fa-solid fa-star-half-stroke"></i> Condition</dt><dd>${esc(tool.conditionName)}</dd>
-          <dt><i class="fa-solid fa-location-dot"></i> Pick-up</dt><dd>${esc(tool.location)}</dd>
-          <dt><i class="fa-solid fa-calendar-days"></i> Max rental</dt><dd>${App.plural(tool.maxDays, 'day')}</dd>
-          ${tool.removedReason ? `<dt><i class="fa-solid fa-ban"></i> Removed</dt><dd>${esc(tool.removedReason)}</dd>` : ''}
+          <dt>Lender</dt><dd><span class="owner-chip" data-user-id="${tool.owner.id}" style="cursor:pointer;">${App.avatar(tool.owner, 'sm')}<span>${esc(tool.owner.name)}</span></span> ${App.trustBadge(tool.owner.trustPoints)}</dd>
+          <dt>Lender rating</dt><dd>${App.stars(tool.owner.rating.average, { count: tool.owner.rating.count, size: 'sm' })}</dd>
+          <dt>Condition</dt><dd>${esc(tool.conditionName)}</dd>
+          <dt>Pick-up</dt><dd>${esc(tool.location)}</dd>
+          <dt>Max rental</dt><dd>${App.plural(tool.maxDays, 'day')}</dd>
+          ${tool.removedReason ? `<dt>Removed</dt><dd>${esc(tool.removedReason)}</dd>` : ''}
         </dl>
         <div class="request-panel">${panel}</div>
       </div>

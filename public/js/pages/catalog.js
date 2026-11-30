@@ -42,10 +42,10 @@ App.ready(async user => {
       el('resultCount').textContent = App.plural(total, 'item');
       const filtered = search.value || category.value || condition.value || maxRate.value || availability.value;
       grid.innerHTML = tools.length ? tools.map(toolTile).join('')
-        : `<div class="empty-card" style="grid-column:1/-1;">${App.emptyState('fa-box-open', filtered ? 'No hardware matches your filters.' : 'No hardware has been listed yet.',
-            user.role === 'student' ? '<a href="my-tools.html?new=1" class="btn-primary"><i class="fa-solid fa-plus"></i> List your hardware</a>' : '')}</div>`;
+        : `<div class="empty-card" style="grid-column:1/-1;">${App.emptyState(filtered ? 'No hardware matches your filters.' : 'No hardware has been listed yet.',
+            user.role === 'student' ? '<a href="my-tools.html?new=1" class="btn-primary">List your hardware</a>' : '')}</div>`;
       el('loadMoreWrap').hidden = shown >= total;
-    } catch (err) { grid.innerHTML = App.emptyState('fa-circle-exclamation', err.message); }
+    } catch (err) { grid.innerHTML = App.emptyState(err.message); }
   }
 
   el('loadMoreBtn').addEventListener('click', e => App.withLoading(e.currentTarget, async () => {

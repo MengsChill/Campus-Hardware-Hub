@@ -14,8 +14,8 @@ App.ready(async () => {
     try {
       ({ loans } = await App.api('/api/loans?' + query));
       document.getElementById('resultCount').textContent = App.plural(loans.length, 'booking');
-      list.innerHTML = loans.length ? loans.map(loanCard).join('') : `<div class="empty-card">${App.emptyState('fa-calendar-xmark', 'No bookings match these filters.')}</div>`;
-    } catch (err) { list.innerHTML = App.emptyState('fa-circle-exclamation', err.message); }
+      list.innerHTML = loans.length ? loans.map(loanCard).join('') : `<div class="empty-card">${App.emptyState('No bookings match these filters.')}</div>`;
+    } catch (err) { list.innerHTML = App.emptyState(err.message); }
   }
 
   let timer;

@@ -26,8 +26,8 @@ App.ready(async () => {
         <td>${App.stars(tool.rating.average, { count: tool.rating.count, size: 'sm' })}</td>
         <td class="date-cell">${App.fmtDate(tool.createdAt)}</td>
         <td><div class="btn-row">
-          <button type="button" class="btn-sm" data-act="view"><i class="fa-solid fa-eye"></i> View</button>
-          ${tool.status !== 'removed' ? `<button type="button" class="btn-sm danger" data-act="remove"><i class="fa-solid fa-ban"></i> Remove</button>` : ''}
+          <button type="button" class="btn-sm" data-act="view">View</button>
+          ${tool.status !== 'removed' ? `<button type="button" class="btn-sm danger" data-act="remove">Remove</button>` : ''}
         </div></td>
       </tr>`;
   }
@@ -38,9 +38,9 @@ App.ready(async () => {
     try {
       ({ tools } = await App.api('/api/tools?' + query));
       document.getElementById('resultCount').textContent = App.plural(tools.length, 'tool');
-      body.innerHTML = tools.length ? tools.map(row).join('') : `<tr><td colspan="7">${App.emptyState('fa-box-open', 'No tools match these filters.')}</td></tr>`;
+      body.innerHTML = tools.length ? tools.map(row).join('') : `<tr><td colspan="7">${App.emptyState('No tools match these filters.')}</td></tr>`;
     } catch (err) {
-      body.innerHTML = `<tr><td colspan="7">${App.emptyState('fa-circle-exclamation', err.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="7">${App.emptyState(err.message)}</td></tr>`;
     }
   }
 

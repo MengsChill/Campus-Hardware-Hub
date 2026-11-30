@@ -7,14 +7,14 @@ App.ready(async () => {
   const { esc } = App;
   const root = document.getElementById('checkout');
   const id = Number(new URLSearchParams(location.search).get('booking'));
-  if (!id) { root.innerHTML = App.emptyState('fa-circle-exclamation', 'No booking selected.', '<a href="my-loans.html" class="btn-primary">My Bookings</a>'); return; }
+  if (!id) { root.innerHTML = App.emptyState('No booking selected.', '<a href="my-loans.html" class="btn-primary">My Bookings</a>'); return; }
 
   let loan, options;
   try {
     [{ loan }, options] = await Promise.all([App.api(`/api/loans/${id}`), App.api('/api/loans/payment/options')]);
-  } catch (err) { root.innerHTML = App.emptyState('fa-circle-exclamation', err.message); return; }
+  } catch (err) { root.innerHTML = App.emptyState(err.message); return; }
 
-  if (loan.viewerRole !== 'borrower') { root.innerHTML = App.emptyState('fa-lock', 'Only the borrower can pay for this booking.'); return; }
+  if (loan.viewerRole !== 'borrower') { root.innerHTML = App.emptyState('Only the borrower can pay for this booking.'); return; }
   if (loan.status !== 'awaiting_payment') { renderDone(loan.status === 'cancelled' ? null : loan); return; }
 
   const deadline = new Date(new Date(loan.timestamps.created.replace(' ', 'T') + 'Z').getTime() + options.windowMinutes * 60000);
@@ -29,30 +29,30 @@ App.ready(async () => {
           <div><strong>${esc(loan.tool.name)}</strong><span>from ${esc(loan.owner.name)}</span></div>
         </div>
         <dl class="info-list" style="margin:14px 0;">
-          <dt><i class="fa-solid fa-calendar"></i> Rental</dt><dd>${App.fmtDate(loan.startDate)} → ${App.fmtDate(loan.endDate)} (${App.plural(loan.days, 'day')})</dd>
-          <dt><i class="fa-solid fa-handshake"></i> Handover</dt><dd>${App.fmtHandover(loan.handover.time)} · ${esc(loan.handover.location)}</dd>
+          <dt>Rental</dt><dd>${App.fmtDate(loan.startDate)} → ${App.fmtDate(loan.endDate)} (${App.plural(loan.days, 'day')})</dd>
+          <dt>Handover</dt><dd>${App.fmtHandover(loan.handover.time)} · ${esc(loan.handover.location)}</dd>
         </dl>
         ${App.costTable(loan)}
         <ul class="escrow-steps">
-          <li><i class="fa-solid fa-lock"></i><div><strong>Held in escrow</strong>Your ${App.money(loan.cost.total)} is held by the system, not paid to the lender yet.</div></li>
-          <li><i class="fa-solid fa-key"></i><div><strong>Released at handover</strong>The ${App.money(loan.cost.rental)} rental fee goes to the lender only when they verify your 4-digit PIN.</div></li>
-          <li><i class="fa-solid fa-rotate-left"></i><div><strong>Deposit refunded</strong>Your ${App.money(loan.cost.deposit)} deposit comes back after the return is inspected.</div></li>
-          <li><i class="fa-solid fa-shield-halved"></i><div><strong>Full refund</strong>If the lender declines, or either side cancels before handover.</div></li>
+          <li><div><strong>Held in escrow</strong>Your ${App.money(loan.cost.total)} is held by the system, not paid to the lender yet.</div></li>
+          <li><div><strong>Released at handover</strong>The ${App.money(loan.cost.rental)} rental fee goes to the lender only when they verify your 4-digit PIN.</div></li>
+          <li><div><strong>Deposit refunded</strong>Your ${App.money(loan.cost.deposit)} deposit comes back after the return is inspected.</div></li>
+          <li><div><strong>Full refund</strong>If the lender declines, or either side cancels before handover.</div></li>
         </ul>
       </section>
 
       <section class="dash-card pay-card">
         <div class="pay-head">
-          <div><i class="fa-solid fa-shield-halved"></i> <strong>CHLS Pay</strong> demo checkout</div>
-          <span class="badge badge-orange"><i class="fa-solid fa-flask"></i> Simulation</span>
+          <div><strong>CHLS Pay</strong> demo checkout</div>
+          <span class="badge badge-orange">Simulation</span>
         </div>
-        <div class="notice warning" style="margin-bottom:16px;"><i class="fa-solid fa-triangle-exclamation"></i>
+        <div class="notice warning" style="margin-bottom:16px;">
           <div><strong>Demo payment gateway</strong>No real money is charged. Do not enter real card details – use a test card below.</div></div>
         <p class="pay-timer" id="payTimer"></p>
 
         <div class="tabs" role="tablist" style="margin-bottom:16px;">
-          <button type="button" class="tab active" data-method="card"><i class="fa-regular fa-credit-card"></i> Card</button>
-          <button type="button" class="tab" data-method="fpx"><i class="fa-solid fa-building-columns"></i> Online banking</button>
+          <button type="button" class="tab active" data-method="card">Card</button>
+          <button type="button" class="tab" data-method="fpx">Online banking</button>
         </div>
 
         <form id="payForm" novalidate>
@@ -74,10 +74,10 @@ App.ready(async () => {
           </div>
           <div data-panel="fpx" hidden>
             <div class="form-group"><label>Choose your bank <span class="muted">(test banks)</span></label>
-              <div class="bank-grid">${options.banks.map((b, i) => `<label class="choice"><input type="radio" name="bank" value="${esc(b)}" ${i === 0 ? 'checked' : ''} /> <i class="fa-solid fa-building-columns"></i> ${esc(b)}</label>`).join('')}</div>
+              <div class="bank-grid">${options.banks.map((b, i) => `<label class="choice"><input type="radio" name="bank" value="${esc(b)}" ${i === 0 ? 'checked' : ''} /> ${esc(b)}</label>`).join('')}</div>
               <span class="error-msg" id="bankErr"></span></div>
           </div>
-          <button type="submit" class="btn-primary btn-full" id="payBtn" style="margin-top:10px;padding:14px;"><span class="btn-text"><i class="fa-solid fa-lock"></i> Pay ${App.money(loan.cost.total)}</span></button>
+          <button type="submit" class="btn-primary btn-full" id="payBtn" style="margin-top:10px;padding:14px;"><span class="btn-text">Pay ${App.money(loan.cost.total)}</span></button>
           <button type="button" class="link-btn" id="cancelBooking">Cancel this booking</button>
         </form>
       </section>
@@ -89,8 +89,8 @@ App.ready(async () => {
     const left = Math.max(0, deadline - Date.now());
     const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
     timerEl.innerHTML = left
-      ? `<i class="fa-regular fa-clock"></i> Complete payment within <strong>${m}:${String(s).padStart(2, '0')}</strong> or the booking is released.`
-      : '<i class="fa-solid fa-circle-exclamation"></i> The payment window has expired. Please book again.';
+      ? `Complete payment within <strong>${m}:${String(s).padStart(2, '0')}</strong> or the booking is released.`
+      : 'The payment window has expired. Please book again.';
     if (!left) root.querySelector('#payBtn').disabled = true;
   };
   tick();
@@ -146,15 +146,15 @@ App.ready(async () => {
     App.refreshCounts();
     root.innerHTML = paid ? `
       <div class="dash-card pay-success">
-        <div class="success-circle"><i class="fa-solid fa-check"></i></div>
+        <div class="success-circle">&check;</div>
         <h2>Payment successful</h2>
         <p>${App.money(paid.cost.total)} is held in escrow. ${esc(paid.owner.name)} has been notified and will accept your handover proposal or suggest another time.</p>
         ${reference ? `<p class="loan-ref">Receipt ${esc(reference)}</p>` : ''}
         <div class="btn-row" style="justify-content:center;margin-top:16px;">
-          <button type="button" class="btn-secondary" id="viewReceipt"><i class="fa-solid fa-receipt"></i> View receipt</button>
-          <a href="my-loans.html" class="btn-primary"><i class="fa-solid fa-calendar-check"></i> Go to My Bookings</a>
+          <button type="button" class="btn-secondary" id="viewReceipt">View receipt</button>
+          <a href="my-loans.html" class="btn-primary">Go to My Bookings</a>
         </div>
-      </div>` : App.emptyState('fa-ban', 'This booking was cancelled or the payment window expired.', '<a href="catalog.html" class="btn-primary">Browse Hardware</a>');
+      </div>` : App.emptyState('This booking was cancelled or the payment window expired.', '<a href="catalog.html" class="btn-primary">Browse Hardware</a>');
     root.querySelector('#viewReceipt')?.addEventListener('click', () => App.showReceipt(paid.id));
   }
 });

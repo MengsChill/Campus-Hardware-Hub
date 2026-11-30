@@ -123,8 +123,8 @@ router.post('/', requireStudent, handle(async (req, res) => {
     logEvent(loan.id, req.user.id, 'disputed', TYPES[type]);
     return id;
   });
-  notify(loan.borrower_id, 'A claim was filed against you', `${req.user.full_name} filed a "${TYPES[type]}" claim for ${loan.tool_name} (${rm(claim)}). Add your statement and evidence.`, 'fa-scale-balanced', 'disputes.html');
-  notifyAdmins('New dispute filed', `${req.user.full_name} filed a ${TYPES[type].toLowerCase()} claim on ${loan.tool_name} (borrowed by ${loan.borrower_name}).`, 'fa-scale-balanced', 'disputes.html');
+  notify(loan.borrower_id, 'A claim was filed against you', `${req.user.full_name} filed a "${TYPES[type]}" claim for ${loan.tool_name} (${rm(claim)}). Add your statement and evidence.`, 'disputes.html');
+  notifyAdmins('New dispute filed', `${req.user.full_name} filed a ${TYPES[type].toLowerCase()} claim on ${loan.tool_name} (borrowed by ${loan.borrower_name}).`, 'disputes.html');
   res.status(201).json({ message: 'Claim filed. The deposit stays in escrow until an admin decides.', id: disputeId });
 }));
 
@@ -142,7 +142,7 @@ router.post('/:id/statements', requireStudent, handle(async (req, res) => {
     event(row.id, req.user.id, 'statement', n ? `${n} photo${n === 1 ? '' : 's'} attached` : null);
   });
   const other = req.user.id === row.owner_id ? row.borrower_id : row.owner_id;
-  notify(other, 'New statement in dispute', `${req.user.full_name} added a statement to the dispute about ${row.tool_name}.`, 'fa-comment-dots', 'disputes.html');
+  notify(other, 'New statement in dispute', `${req.user.full_name} added a statement to the dispute about ${row.tool_name}.`, 'disputes.html');
   res.json({ message: 'Statement added.' });
 }));
 
@@ -174,8 +174,8 @@ function decide(req, status, { deduction = 0, violation = false }) {
 
   const refund = row.deposit - deduction;
   const label = { resolved: 'Dispute resolved', dismissed: 'Claim dismissed', settled: 'Dispute closed as settled' }[status];
-  notify(row.owner_id, label, `${row.tool_name}: ${rm(deduction)} of the deposit goes to you. Admin note: ${note}`, 'fa-scale-balanced', 'disputes.html');
-  notify(row.borrower_id, label, `${row.tool_name}: ${rm(deduction)} deducted, ${rm(Math.max(0, refund))} refunded to you.${penalty ? ` −${penalty} Trust Points.` : ''} Admin note: ${note}`, 'fa-scale-balanced', 'disputes.html');
+  notify(row.owner_id, label, `${row.tool_name}: ${rm(deduction)} of the deposit goes to you. Admin note: ${note}`, 'disputes.html');
+  notify(row.borrower_id, label, `${row.tool_name}: ${rm(deduction)} deducted, ${rm(Math.max(0, refund))} refunded to you.${penalty ? ` −${penalty} Trust Points.` : ''} Admin note: ${note}`, 'disputes.html');
   return { refund, penalty };
 }
 

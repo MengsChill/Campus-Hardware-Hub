@@ -97,16 +97,6 @@ input, select, textarea { font-family: var(--font); }
 
 .brand { display: flex; align-items: center; gap: 16px; margin-bottom: 48px; color: inherit; text-decoration: none; }
 
-.brand-icon {
-  width: 40px; height: 40px;
-  background: var(--white);
-  border-radius: var(--radius-md);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 17px;
-  color: var(--blue-dark);
-  flex-shrink: 0;
-}
-
 .brand-name {
   font-size: 15px;
   font-weight: 600;
@@ -218,7 +208,6 @@ input, select, textarea { font-family: var(--font); }
   color: var(--gray-500);
   transition: var(--transition);
 }
-.role-tab i { font-size: 12px; }
 .role-tab:hover { color: var(--blue-primary); }
 .role-tab.active {
   background: var(--white);
@@ -244,19 +233,10 @@ input, select, textarea { font-family: var(--font); }
   align-items: center;
 }
 
-.input-icon {
-  position: absolute;
-  left: 14px;
-  color: var(--gray-400);
-  font-size: 14px;
-  pointer-events: none;
-  transition: color 0.2s;
-}
-
 .input-wrapper input,
 .input-wrapper select {
   width: 100%;
-  padding: 11px 14px 11px 42px;
+  padding: 11px 14px;
   border: 1px solid var(--gray-300);
   border-radius: var(--radius-sm);
   font-size: 14px;
@@ -282,8 +262,6 @@ input, select, textarea { font-family: var(--font); }
   box-shadow: 0 0 0 3px rgba(21, 101, 192, 0.1);
 }
 
-.input-wrapper:focus-within .input-icon { color: var(--blue-primary); }
-
 .input-wrapper input.invalid,
 .input-wrapper select.invalid {
   border-color: var(--danger);
@@ -300,11 +278,13 @@ input, select, textarea { font-family: var(--font); }
   position: absolute;
   right: 12px;
   color: var(--gray-400);
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 600;
   padding: 4px;
   transition: color 0.2s;
 }
 .toggle-pw:hover { color: var(--blue-primary); }
+.input-wrapper:has(.toggle-pw) input { padding-right: 60px; }
 
 .error-msg {
   display: block;
@@ -376,12 +356,6 @@ input, select, textarea { font-family: var(--font); }
   color: var(--blue-dark);
   margin-bottom: 20px;
   line-height: 1.5;
-}
-.domain-notice i {
-  color: var(--blue-primary);
-  font-size: 14px;
-  margin-top: 2px;
-  flex-shrink: 0;
 }
 .domain-notice strong {
   color: var(--blue-darker);
@@ -577,6 +551,9 @@ input, select, textarea { font-family: var(--font); }
   font-weight: 500;
 }
 .req-icon {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gray-400);
   width: 18px;
   height: 18px;
   border-radius: 4px;
@@ -588,11 +565,6 @@ input, select, textarea { font-family: var(--font); }
   flex-shrink: 0;
   transition: all 0.2s ease;
 }
-.req-icon i {
-  font-size: 11px;
-  color: var(--gray-400);
-  transition: color 0.2s ease;
-}
 
 /* Met state: Green tick box */
 .req-item.met {
@@ -600,11 +572,9 @@ input, select, textarea { font-family: var(--font); }
   font-weight: 600;
 }
 .req-item.met .req-icon {
+  color: var(--success);
   border-color: var(--success);
   background: #E8F5E9;
-}
-.req-item.met .req-icon i {
-  color: var(--success);
 }
 
 /* Unmet state: Red tick box */
@@ -613,11 +583,9 @@ input, select, textarea { font-family: var(--font); }
   font-weight: 500;
 }
 .req-item.unmet .req-icon {
+  color: var(--danger);
   border-color: var(--danger);
   background: #FFEBEE;
-}
-.req-item.unmet .req-icon i {
-  color: var(--danger);
 }
 
 /* ── Terms Label ──────────────────────────────────────── */
@@ -665,20 +633,10 @@ input, select, textarea { font-family: var(--font); }
   border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   color: var(--gray-400);
-  font-size: 14px;
+  font-size: 20px;
   transition: var(--transition);
 }
 .modal-close:hover { background: var(--gray-100); color: var(--gray-700); }
-
-.modal-icon {
-  width: 56px; height: 56px;
-  background: var(--blue-pale);
-  color: var(--blue-primary);
-  border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 22px;
-  margin: 0 auto 16px;
-}
 
 .modal-card h3 {
   font-size: 20px; font-weight: 800;
@@ -830,16 +788,6 @@ input, select, textarea { font-family: var(--font); }
   text-transform: uppercase;
   color: var(--blue-dark);
 }
-.form-section-title i {
-  width: 24px; height: 24px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--blue-pale);
-  color: var(--blue-primary);
-  font-size: 11px;
-}
 
 /* ── Auth: Form Alert Banner ──────────────────────── */
 .form-alert {
@@ -855,7 +803,6 @@ input, select, textarea { font-family: var(--font); }
   line-height: 1.5;
   animation: fadeIn 0.25s ease both;
 }
-.form-alert i { margin-top: 3px; flex-shrink: 0; }
 .form-alert.error   { background: var(--danger-pale);  border-color: #FECACA; color: #B91C1C; }
 .form-alert.warning { background: #FFFBEB;             border-color: #FDE68A; color: #92400E; }
 .form-alert.success { background: var(--success-pale); border-color: #BBF7D0; color: #15803D; }
@@ -892,7 +839,6 @@ input, select, textarea { font-family: var(--font); }
   color: var(--gray-500);
   text-align: center;
 }
-.secure-note i { margin-top: 3px; color: var(--blue-primary); }
 .auth-footer-note a { color: inherit; }
 
 /* ── Auth: demo deployment ────────────────────────── */
@@ -910,10 +856,8 @@ input, select, textarea { font-family: var(--font); }
   color: #92400E;
   white-space: normal;
 }
-.demo-notice i { margin-top: 2px; }
 .demo-accounts { margin-top: 20px; padding: 14px; border-radius: var(--radius-md); background: var(--gray-50); border: 1px dashed var(--gray-300); }
 .demo-accounts p { font-size: 12.5px; font-weight: 600; color: var(--gray-700); margin-bottom: 10px; white-space: normal; }
-.demo-accounts p i { color: var(--blue-primary); margin-right: 4px; }
 .demo-account-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .demo-account-btn {
   display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
@@ -943,7 +887,6 @@ input, select, textarea { font-family: var(--font); }
   margin: -6px 0 16px;
   text-align: left;
 }
-.req-item:not(.met):not(.unmet) .req-icon i { font-size: 5px; }
 
 /* ── Auth: Reset Password Modal ───────────────────── */
 .reset-step { display: none; }
@@ -993,7 +936,6 @@ input, select, textarea { font-family: var(--font); }
   .pw-requirements.two-col { grid-template-columns: 1fr; gap: 0 12px; }
   .pw-requirements.two-col { gap: 8px; }
 }
-.feature-item i { width: 18px; text-align: center; }
 @media (max-width: 700px) {
   .auth-card { margin-top: 0; }
 }

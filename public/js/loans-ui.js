@@ -15,26 +15,26 @@ function loanCard(loan) {
   let badge = App.statusBadge(loan.status);
   if (loan.status === 'pending' && !isAdmin) {
     badge = loan.actions.accept
-      ? '<span class="badge badge-orange"><i class="fa-solid fa-circle-exclamation"></i> Your response needed</span>'
-      : `<span class="badge badge-gray"><i class="fa-solid fa-hourglass-half"></i> Waiting for ${asLender ? 'borrower' : 'lender'}</span>`;
+      ? '<span class="badge badge-orange">Your response needed</span>'
+      : `<span class="badge badge-gray">Waiting for ${asLender ? 'borrower' : 'lender'}</span>`;
   }
 
   const buttons = [
-    a.pay          && '<button type="button" class="btn-sm primary" data-act="pay"><i class="fa-solid fa-lock"></i> Pay now</button>',
-    a.accept       && '<button type="button" class="btn-sm success" data-act="accept"><i class="fa-solid fa-check"></i> Accept handover</button>',
-    a.counter      && '<button type="button" class="btn-sm" data-act="counter"><i class="fa-solid fa-arrows-rotate"></i> Propose another time</button>',
-    a.verifyPin    && '<button type="button" class="btn-sm primary" data-act="verifyPin"><i class="fa-solid fa-key"></i> Enter borrower’s PIN</button>',
-    a.markReturned && '<button type="button" class="btn-sm primary" data-act="markReturned"><i class="fa-solid fa-rotate-left"></i> I have returned it</button>',
-    a.inspect      && '<button type="button" class="btn-sm success" data-act="inspect"><i class="fa-solid fa-clipboard-check"></i> Inspect return</button>',
-    a.dispute      && !a.inspect && '<button type="button" class="btn-sm danger" data-act="dispute"><i class="fa-solid fa-scale-balanced"></i> File a claim</button>',
-    a.review       && '<button type="button" class="btn-sm primary" data-act="review"><i class="fa-solid fa-star"></i> Rate &amp; review</button>',
-    loan.dispute   && `<a class="btn-sm" href="disputes.html?id=${loan.dispute.id}"><i class="fa-solid fa-scale-balanced"></i> View dispute</a>`,
-    a.chat         && `<button type="button" class="btn-sm" data-act="chat"><i class="fa-solid fa-comments"></i> Chat${loan.unread ? ` <span class="chip-count">${loan.unread}</span>` : ''}</button>`,
-    a.receipt      && '<button type="button" class="btn-sm" data-act="receipt"><i class="fa-solid fa-receipt"></i> Receipt</button>',
-    '<button type="button" class="btn-sm" data-act="details"><i class="fa-solid fa-file-lines"></i> Details</button>',
-    a.decline      && '<button type="button" class="btn-sm danger" data-act="decline"><i class="fa-solid fa-xmark"></i> Decline</button>',
-    a.cancel       && '<button type="button" class="btn-sm danger" data-act="cancel"><i class="fa-solid fa-ban"></i> Cancel booking</button>',
-    a.void         && '<button type="button" class="btn-sm danger" data-act="void"><i class="fa-solid fa-ban"></i> Void handover</button>',
+    a.pay          && '<button type="button" class="btn-sm primary" data-act="pay">Pay now</button>',
+    a.accept       && '<button type="button" class="btn-sm success" data-act="accept">Accept handover</button>',
+    a.counter      && '<button type="button" class="btn-sm" data-act="counter">Propose another time</button>',
+    a.verifyPin    && '<button type="button" class="btn-sm primary" data-act="verifyPin">Enter borrower’s PIN</button>',
+    a.markReturned && '<button type="button" class="btn-sm primary" data-act="markReturned">I have returned it</button>',
+    a.inspect      && '<button type="button" class="btn-sm success" data-act="inspect">Inspect return</button>',
+    a.dispute      && !a.inspect && '<button type="button" class="btn-sm danger" data-act="dispute">File a claim</button>',
+    a.review       && '<button type="button" class="btn-sm primary" data-act="review">Rate &amp; review</button>',
+    loan.dispute   && `<a class="btn-sm" href="disputes.html?id=${loan.dispute.id}">View dispute</a>`,
+    a.chat         && `<button type="button" class="btn-sm" data-act="chat">Chat${loan.unread ? ` <span class="chip-count">${loan.unread}</span>` : ''}</button>`,
+    a.receipt      && '<button type="button" class="btn-sm" data-act="receipt">Receipt</button>',
+    '<button type="button" class="btn-sm" data-act="details">Details</button>',
+    a.decline      && '<button type="button" class="btn-sm danger" data-act="decline">Decline</button>',
+    a.cancel       && '<button type="button" class="btn-sm danger" data-act="cancel">Cancel booking</button>',
+    a.void         && '<button type="button" class="btn-sm danger" data-act="void">Void handover</button>',
   ].filter(Boolean).join('');
 
   const hint = isAdmin ? '' : {
@@ -62,20 +62,20 @@ function loanCard(loan) {
           ${isAdmin
             ? `<span>Borrower: <strong data-user-id="${loan.borrower.id}" class="link">${esc(loan.borrower.name)}</strong></span><span>Lender: <strong data-user-id="${loan.owner.id}" class="link">${esc(loan.owner.name)}</strong></span>`
             : `<span class="owner-chip" data-user-id="${other.id}" style="cursor:pointer;">${App.avatar(other, 'sm')} <span>${asLender ? 'Borrower' : 'Lender'}: <strong>${esc(other.name)}</strong></span></span>${App.trustBadge(other.trustPoints)}`}
-          <span><i class="fa-solid fa-calendar"></i>${App.fmtDate(loan.startDate)} → <strong>${App.fmtDate(loan.endDate)}</strong></span>
-          <span><i class="fa-solid fa-money-bill"></i>${App.money(loan.cost.total)} <span class="muted">(${App.money(loan.cost.rental)} + ${App.money(loan.cost.deposit)} deposit)</span></span>
-          <span><i class="fa-solid fa-hashtag"></i>${esc(loan.ref)}</span>
+          <span>${App.fmtDate(loan.startDate)} → <strong>${App.fmtDate(loan.endDate)}</strong></span>
+          <span>${App.money(loan.cost.total)} <span class="muted">(${App.money(loan.cost.rental)} + ${App.money(loan.cost.deposit)} deposit)</span></span>
+          <span>${esc(loan.ref)}</span>
         </div>
         ${App.stageTracker(loan).replace('stage-tracker', 'stage-tracker compact')}
-        ${hint ? `<p class="loan-hint"><i class="fa-solid fa-circle-info"></i> ${hint}</p>` : ''}
-        ${showHandover && loan.handover.time ? `<div class="handover-box"><i class="fa-solid fa-handshake"></i>
+        ${hint ? `<p class="loan-hint">${hint}</p>` : ''}
+        ${showHandover && loan.handover.time ? `<div class="handover-box">
           <div><strong>${App.fmtHandover(loan.handover.time)}</strong><span>${esc(loan.handover.location)}</span></div></div>` : ''}
         ${loan.pin ? `<div class="pin-box" data-pin="${esc(loan.pin)}">
           <div><strong>Your handover PIN</strong><span>Show it to ${esc(loan.owner.name.split(' ')[0])} only after you have checked and received the item.</span></div>
           <div class="pin-digits" aria-live="polite">••••</div>
-          <button type="button" class="btn-sm" data-act="togglePin"><i class="fa-solid fa-eye"></i> Show</button>
+          <button type="button" class="btn-sm" data-act="togglePin">Show</button>
         </div>` : ''}
-        ${loan.pinLocked && loan.status === 'confirmed' ? '<p class="loan-hint" style="color:#B91C1C;"><i class="fa-solid fa-lock"></i> PIN entry is temporarily locked after several wrong attempts.</p>' : ''}
+        ${loan.pinLocked && loan.status === 'confirmed' ? '<p class="loan-hint" style="color:#B91C1C;">PIN entry is temporarily locked after several wrong attempts.</p>' : ''}
         ${loan.message && ['awaiting_payment', 'pending'].includes(loan.status) ? `<div class="loan-message">“${esc(loan.message)}”</div>` : ''}
         ${loan.ownerNote && !['pending', 'awaiting_payment'].includes(loan.status) ? `<div class="loan-message owner"><strong>Lender note:</strong> ${esc(loan.ownerNote)}</div>` : ''}
         ${loan.cancelReason ? `<div class="loan-message">${esc(loan.cancelReason)}</div>` : ''}
@@ -114,11 +114,11 @@ async function postLoanAction(loan, action, body = {}) {
 }
 
 /** Modal with a form; resolves true when the submit handler succeeds. */
-function formModal({ title, icon, body, submitText, danger, onSubmit }) {
+function formModal({ title, body, submitText, danger, onSubmit }) {
   return new Promise(resolve => {
     let done = false;
     const m = App.modal({
-      title, icon, body,
+      title, body,
       footer: `<button type="button" class="btn-secondary" data-close>Cancel</button>
                <button type="button" class="btn-primary ${danger ? 'btn-danger' : ''}" id="fmSubmit"><span class="btn-text">${submitText}</span></button>`,
       onClose: () => { if (!done) resolve(false); },
@@ -144,13 +144,13 @@ const LOAN_ACTIONS = {
     const digits = box.querySelector('.pin-digits');
     const showing = digits.textContent !== '••••';
     digits.textContent = showing ? '••••' : box.dataset.pin;
-    btn.innerHTML = showing ? '<i class="fa-solid fa-eye"></i> Show' : '<i class="fa-solid fa-eye-slash"></i> Hide';
+    btn.textContent = showing ? 'Show' : 'Hide';
     return false;
   },
 
   async accept(loan) {
     const ok = await App.confirm({
-      title: 'Accept handover', icon: 'fa-circle-check', confirmText: 'Accept & Confirm Booking',
+      title: 'Accept handover', confirmText: 'Accept & Confirm Booking',
       message: `Meet ${loan.viewerRole === 'lender' ? loan.borrower.name : loan.owner.name} on ${App.fmtHandover(loan.handover.time)} at ${loan.handover.location}? The booking will be confirmed and the borrower receives a 4-digit handover PIN.`,
     });
     return ok ? postLoanAction(loan, 'accept') : false;
@@ -160,7 +160,7 @@ const LOAN_ACTIONS = {
     const min = `${App.addDays(loan.startDate, -1)}T00:00`;
     const max = `${loan.startDate}T23:59`;
     return formModal({
-      title: 'Propose another handover', icon: 'fa-arrows-rotate', submitText: 'Send Counter-offer',
+      title: 'Propose another handover', submitText: 'Send Counter-offer',
       body: `
         <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:14px;">Current proposal: <strong>${App.fmtHandover(loan.handover.time)}</strong> at ${App.esc(loan.handover.location)}. The handover must be on ${App.fmtDate(loan.startDate)} or the day before.</p>
         <div class="form-grid">
@@ -216,7 +216,7 @@ const LOAN_ACTIONS = {
 
   verifyPin(loan) {
     return formModal({
-      title: 'Verify handover PIN', icon: 'fa-key', submitText: 'Verify & Start Loan',
+      title: 'Verify handover PIN', submitText: 'Verify & Start Loan',
       body: `
         <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:6px;">Hand <strong>${App.esc(loan.tool.name)}</strong> to ${App.esc(loan.borrower.name)}, then ask for the 4-digit PIN shown in their account and type it here.</p>
         <p class="field-hint" style="margin-bottom:18px;">Verifying the PIN starts the loan and releases the ${App.money(loan.cost.rental)} rental fee to you. The ${App.money(loan.cost.deposit)} deposit stays in escrow until the return.</p>
@@ -241,7 +241,7 @@ const LOAN_ACTIONS = {
   markReturned(loan) {
     let photo;
     const promise = formModal({
-      title: 'Return item', icon: 'fa-rotate-left', submitText: 'Confirm Return',
+      title: 'Return item', submitText: 'Confirm Return',
       body: `
         <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:14px;">Hand <strong>${App.esc(loan.tool.name)}</strong> back to ${App.esc(loan.owner.name)}, then upload a photo showing its condition. This is your evidence if there is a dispute.</p>
         <div class="form-group"><label>Condition photo <span style="color:var(--danger);">*</span></label><div id="returnPhoto"></div><span class="error-msg" id="returnPhotoErr"></span></div>
@@ -262,7 +262,7 @@ const LOAN_ACTIONS = {
     return new Promise(resolve => {
       let done = false;
       const m = App.modal({
-        title: 'Inspect returned item', icon: 'fa-clipboard-check',
+        title: 'Inspect returned item',
         body: `
           <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:12px;">${App.esc(detail.borrower.name)} returned <strong>${App.esc(detail.tool.name)}</strong> ${App.timeAgo(detail.timestamps.returned)}. Compare the item with their photo.</p>
           ${detail.returnPhoto ? `<div class="photo-frame"><img src="${App.esc(detail.returnPhoto)}" alt="Condition photo from borrower" /></div>` : ''}
@@ -270,7 +270,7 @@ const LOAN_ACTIONS = {
           <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label for="inspectNote">Note <span class="muted">(optional)</span></label>
             <textarea id="inspectNote" class="form-control" rows="2" maxlength="300" placeholder="Anything to record about this return"></textarea></div>`,
         footer: `
-          <button type="button" class="btn-secondary" style="color:#DC2626;" id="inspectProblem"><i class="fa-solid fa-scale-balanced"></i> Report a problem</button>
+          <button type="button" class="btn-secondary" style="color:#DC2626;" id="inspectProblem">Report a problem</button>
           <button type="button" class="btn-primary" id="inspectOk"><span class="btn-text">All good – refund ${App.money(detail.cost.deposit)} deposit</span></button>`,
         onClose: () => { if (!done) resolve(false); },
       });
@@ -295,9 +295,9 @@ const LOAN_ACTIONS = {
       : [['not_returned', 'Refuses to return the overdue item'], ['lost', 'Borrower says the item is lost']];
     let evidence;
     const promise = formModal({
-      title: 'File a claim', icon: 'fa-scale-balanced', submitText: 'File Claim', danger: true,
+      title: 'File a claim', submitText: 'File Claim', danger: true,
       body: `
-        <div class="notice info" style="margin-bottom:14px;"><i class="fa-solid fa-circle-info"></i><div>An admin reviews the evidence and decides how much of the <strong>${App.money(loan.cost.deposit)}</strong> deposit goes to you. Confirmed violations also cost the borrower Trust Points.</div></div>
+        <div class="notice info" style="margin-bottom:14px;"><div>An admin reviews the evidence and decides how much of the <strong>${App.money(loan.cost.deposit)}</strong> deposit goes to you. Confirmed violations also cost the borrower Trust Points.</div></div>
         <div class="form-group"><label>Claim type</label>
           <div class="choice-group">${types.map(([v, l], i) => `<label class="choice danger"><input type="radio" name="dType" value="${v}" ${i === 0 ? 'checked' : ''} /> ${l}</label>`).join('')}</div>
           <span class="error-msg" id="typeErr"></span></div>
@@ -340,13 +340,13 @@ const LOAN_ACTIONS = {
         <div class="review-form" data-type="${type}">
           <label>${label}</label>
           <div class="star-input" role="radiogroup" aria-label="${App.esc(label)}">${[1, 2, 3, 4, 5].map(n => `
-            <button type="button" data-star="${n}" class="${r && n <= r.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}"><i class="fa-solid fa-star"></i></button>`).join('')}</div>
+            <button type="button" data-star="${n}" class="${r && n <= r.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">&starf;</button>`).join('')}</div>
           <textarea class="form-control" rows="2" maxlength="600" placeholder="Written feedback (optional)">${App.esc(r?.comment || '')}</textarea>
           ${r ? `<p class="field-hint">You can edit this review until ${App.fmtDate(App.addDays(r.createdAt.slice(0, 10), 7))}.</p>` : ''}
         </div>`;
     };
     return formModal({
-      title: 'Rate & review', icon: 'fa-star', submitText: 'Save Review',
+      title: 'Rate & review', submitText: 'Save Review',
       body: `
         <p class="field-hint" style="margin-bottom:14px;">Ratings for people affect their Trust Points (5★ +3, 4★ +1; 2★ or lower sends a reputation warning). Written comments do not change Trust Points.</p>
         ${section('user', `How was ${other.name} as a ${asBorrower ? 'lender' : 'borrower'}?`)}

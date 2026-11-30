@@ -246,7 +246,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL, body TEXT NOT NULL,
-    icon TEXT NOT NULL DEFAULT 'fa-bell', link TEXT,
+    link TEXT,
     is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -323,7 +323,7 @@ function seed() {
   tx(b1, u.ahmad, 'payment', 3900, 'PAY-DEMO0001', ts(0), { method: 'card', last4: '4242' });
   event(b1, u.ahmad, 'requested', null, ts(0));
   event(b1, u.ahmad, 'paid', 'RM 39.00 held in escrow', ts(0));
-  run(`INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, 'fa-inbox', 'requests.html')`,
+  run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'requests.html')`,
     u.sara, 'New booking request', 'Ahmad Ridhwan booked your Digital Multimeter UT33D and paid RM 39.00 into escrow.');
   run('INSERT INTO messages (loan_id, sender_id, body, created_at) VALUES (?, ?, ?, ?)', b1, u.ahmad, 'Hi! Is 2pm tomorrow okay for pickup?', ts(0));
 
@@ -369,9 +369,9 @@ function seed() {
   run('INSERT INTO dispute_statements (dispute_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', d1, u.daniel,
     'The chuck was already stiff when I got it. I only used it for two days on plywood.', ts(-1));
   run("INSERT INTO dispute_events (dispute_id, actor_id, action, created_at) VALUES (?, ?, 'statement', ?)", d1, u.daniel, ts(-1));
-  run(`INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, 'fa-scale-balanced', 'disputes.html')`,
+  run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'disputes.html')`,
     u.admin, 'New dispute filed', 'Ahmad Ridhwan filed a damage claim on Cordless Drill 12V (borrowed by Daniel Tan).');
-  run(`INSERT INTO notifications (user_id, title, body, icon, link) VALUES (?, ?, ?, 'fa-flag', 'manage-users.html?filter=flagged')`,
+  run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'manage-users.html?filter=flagged')`,
     u.admin, 'Account flagged', 'Daniel Tan dropped below 50 Trust Points and needs review.');
 
   console.log('Seeded demo accounts:');
