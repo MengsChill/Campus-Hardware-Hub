@@ -67,17 +67,40 @@ App.ready(async user => {
     }).catch(() => {});
   }
 
-  // Avatar: saves as soon as a photo is picked or removed.
+  // Profile photo: saved as soon as a photo is picked, removed only after the user confirms.
+  const pickBtn = document.getElementById('avatarPickBtn');
+  const removeBtn = document.getElementById('avatarRemoveBtn');
+  let savedAvatar = profile.user.avatar;
+
   const avatarBox = App.uploader(document.getElementById('avatarUpload'), {
-    current: profile.user.avatar, round: true, maxDim: 400, title: 'Add photo',
+    current: savedAvatar, round: true, maxDim: 400, title: 'Add photo', actions: false,
+    onRender: hasPhoto => {
+      pickBtn.textContent = hasPhoto ? 'Change photo' : 'Upload photo';
+      removeBtn.hidden = !hasPhoto;
+    },
     onChange: async data => {
       try {
-        const res = data ? await App.api('/api/me/avatar', { image: data }) : await App.api('/api/me/avatar', {}, 'DELETE');
+        const res = data
+          ? await App.api('/api/me/avatar', { image: data })        // upload or replace
+          : await App.api('/api/me/avatar', {}, 'DELETE');         // remove
+        savedAvatar = res.user.avatar;
         App.updateUser(res.user);
-        avatarBox.setCurrent(res.user.avatar);
         showToast(res.message, 'success');
-      } catch (err) { showToast(err.message, 'error'); }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+      avatarBox.setCurrent(savedAvatar);  // show what the server actually has
     },
+  });
+
+  pickBtn.addEventListener('click', () => avatarBox.pick());
+  removeBtn.addEventListener('click', async () => {
+    const ok = await App.confirm({
+      title: 'Remove profile photo?',
+      message: 'Your photo will be deleted and your initials will be shown instead.',
+      confirmText: 'Remove Photo', danger: true,
+    });
+    if (ok) avatarBox.clear();
   });
 
   // Personal details
