@@ -33,6 +33,7 @@ MINI_PROJECT/
 ├── package.json         ← dependencies + npm scripts
 ├── render.yaml          ← deployment settings for Render
 ├── README.md            ← project overview, demo accounts, modules
+├── ADDING-HARDWARE.md   ← how to add hardware (website or SQL)
 └── CHEATSHEET.md        ← this file
 ```
 
@@ -58,7 +59,7 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | File | Function |
 |------|----------|
 | `server/config.js` | **All business rules in one place**: Trust Points, limits, time windows, admin secret code, demo mode. Change numbers here, not in the code |
-| `server/db.js` | Creates the SQLite database, defines every table, and inserts the demo data on first run |
+| `server/db.js` | Creates the SQLite database, defines every table, and inserts the demo accounts on first run (no hardware – see `ADDING-HARDWARE.md`) |
 | `server/helpers.js` | Shared tools: sessions & login guards, notifications, Trust Points changes, escrow money ledger, image upload/verify, date helpers, error responses |
 | `server/mailer.js` | Sends password-reset emails via SMTP (does nothing if `SMTP_HOST` isn't set) |
 
@@ -143,6 +144,7 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 |------------|------|
 | Change a rule (Trust Points, deposit limit, time windows) | `server/config.js` |
 | Add a database column/table or demo data | `server/db.js` |
+| Add hardware to the catalog | Website (**My Listings**) or SQL – see `ADDING-HARDWARE.md` |
 | Add/change an API endpoint | `server/routes/<module>.js` |
 | Change what a page shows | `public/<page>.html` + `public/js/pages/<page>.js` |
 | Change the sidebar/top bar or popups | `public/js/app.js` |

@@ -17,6 +17,9 @@ npm run dev        # http://localhost:3000
 The database (`data/campus.db`) and uploaded photos (`uploads/`) are created on first run.
 Delete both folders to start again with fresh demo data.
 
+No hardware is listed at the start. Add items through **My Listings → Add a listing**, or
+follow **[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** to insert them into the database.
+
 ```bash
 npm test           # API tests on a temporary database (escrow flow, auth, paging, demo mode)
 ```
@@ -42,9 +45,9 @@ and `UPLOAD_DIR`.
 | Role    | Email                        | Password         | Notes |
 |---------|------------------------------|------------------|-------|
 | Admin   | `admin@admin.com`            | `Admin#Lab2026`  | |
-| Student | `ahmad@student.tarc.edu.my`  | `Borrow#Tools26` | Has a paid booking waiting for Sara |
-| Student | `sara@student.tarc.edu.my`   | `Lend#Gadget26`  | Lender of that booking |
-| Student | `daniel@student.tarc.edu.my` | `Probe#Scope26`  | 45 Trust Points (flagged) with an open dispute |
+| Student | `ahmad@student.tarc.edu.my`  | `Borrow#Tools26` | |
+| Student | `sara@student.tarc.edu.my`   | `Lend#Gadget26`  | |
+| Student | `daniel@student.tarc.edu.my` | `Probe#Scope26`  | 45 Trust Points (flagged for admin review) |
 
 **Admin registration secret code:** `CHH-ADMIN-2026` (change it with the `ADMIN_SECRET_CODE`
 environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
@@ -108,4 +111,5 @@ public/                 Front end (served to the browser)
 tests/                  API and production-mode tests
 ```
 
-See **[CHEATSHEET.md](CHEATSHEET.md)** for what every file does.
+See **[CHEATSHEET.md](CHEATSHEET.md)** for what every file does, and
+**[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** for adding hardware to the catalog.
