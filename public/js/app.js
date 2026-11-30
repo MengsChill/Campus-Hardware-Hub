@@ -339,19 +339,22 @@ const App = (() => {
         <small>${esc(opts.hint || 'Click or drag an image here · JPG, PNG or WebP · max 10 MB')}</small>
       </div>
       <img class="upload-preview" alt="Selected photo" hidden />
-      <div class="upload-actions" hidden>
-        <button type="button" data-act="change" aria-label="Change photo" title="Change photo"></button>
-        <button type="button" data-act="remove" aria-label="Remove photo" title="Remove photo"></button>
-      </div>`;
+      ${opts.actions === false ? '' : `<div class="upload-actions" hidden>
+        <button type="button" data-act="change">Change</button>
+        <button type="button" data-act="remove">Remove</button>
+      </div>`}`;
     const input = container.querySelector('input');
     const preview = container.querySelector('.upload-preview');
     const empty = container.querySelector('.upload-empty');
     const actions = container.querySelector('.upload-actions');
     const render = () => {
       const src = state.data || (!state.removed && state.current);
-      preview.hidden = !src; empty.hidden = !!src; actions.hidden = !src;
+      preview.hidden = !src; empty.hidden = !!src;
+      if (actions) actions.hidden = !src;
       if (src) preview.src = src;
+      opts.onRender?.(!!src);
     };
+    const clear = () => { state.data = null; state.removed = true; render(); opts.onChange?.(null); };
     async function handleFile(file) {
       if (!file) return;
       container.classList.add('busy');
@@ -367,7 +370,7 @@ const App = (() => {
     container.addEventListener('click', e => {
       if (e.target.closest('[data-act]')?.dataset.act === 'remove') {
         e.stopPropagation();
-        state.data = null; state.removed = true; render(); opts.onChange?.(null);
+        clear();
         return;
       }
       input.click();
@@ -382,6 +385,8 @@ const App = (() => {
     return {
       data: () => state.data,
       setCurrent(url) { state.current = url; state.data = null; state.removed = false; render(); },
+      pick: () => input.click(),   // open the file picker
+      clear,                       // remove the photo (calls onChange(null))
       markInvalid() { container.classList.add('invalid'); },
     };
   }

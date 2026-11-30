@@ -183,6 +183,38 @@ test('lender decline refunds the borrower in full', async () => {
   assert.equal(l.cost.escrow, 0);
 });
 
+test('profile photo: upload, replace and remove', async () => {
+  const fileOf = url => path.join(process.env.UPLOAD_DIR, url.replace('/uploads/', ''));
+  // Old files are deleted in the background, so give it a moment.
+  const waitGone = async file => { for (let i = 0; i < 20 && fs.existsSync(file); i++) await new Promise(r => setTimeout(r, 10)); };
+
+  // Upload
+  let res = await borrower('/api/me/avatar', { image: PHOTO });
+  assert.equal(res.status, 200);
+  const first = res.data.user.avatar;
+  assert.match(first, /^\/uploads\/avatars\//);
+  assert.ok(fs.existsSync(fileOf(first)), 'photo saved on disk');
+
+  // Replace: the new file is saved and the old one deleted
+  res = await borrower('/api/me/avatar', { image: PHOTO });
+  const second = res.data.user.avatar;
+  assert.notEqual(second, first);
+  await waitGone(fileOf(first));
+  assert.ok(!fs.existsSync(fileOf(first)), 'old photo deleted');
+
+  // A file that is not really an image is rejected
+  res = await borrower('/api/me/avatar', { image: 'data:image/jpeg;base64,' + Buffer.from('not a photo').toString('base64') });
+  assert.equal(res.status, 400);
+
+  // Remove
+  res = await borrower('/api/me/avatar', {}, 'DELETE');
+  assert.equal(res.status, 200);
+  assert.equal(res.data.user.avatar, null);
+  await waitGone(fileOf(second));
+  assert.ok(!fs.existsSync(fileOf(second)), 'photo file deleted');
+  assert.equal((await borrower('/api/auth/me')).data.user.avatar, null);
+});
+
 test('tool list supports paging', async () => {
   const all = (await borrower('/api/tools')).data;
   assert.ok(all.total >= 3);
