@@ -9,6 +9,7 @@ const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS, DEMO_USERS, SEED_DEMO } = require('../db');
 const mailer  = require('../mailer');
 const PasswordRules = require('../../public/js/password-rules.js');
+const FieldRules    = require('../../public/js/field-rules.js');
 const {
   config, IS_PROD, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser,
   createSession, getSessionUser, notifyAdmins,
@@ -22,22 +23,12 @@ const RESET_CODE_MINUTES   = 15;
 const MAX_RESET_ATTEMPTS   = 5;
 const RESET_RESEND_SECONDS = 60;
 
-const STUDENT_DOMAIN = config.STUDENT_DOMAIN;
-const DEPARTMENTS = ['civil', 'electrical', 'mechanical', 'computer', 'electronic', 'cs', 'it', 'se', 'ds', 'cyber', 'id', 'arch'];
+// Loose check for sign-in and password reset: any address that could belong to an account.
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const NAME_REGEX  = /^[\p{L}][\p{L} .'@/-]*$/u;
 
 // Used when the email doesn't exist so failed logins take the same time.
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
 
-function isValidMalaysianPhone(value) {
-  const compact = String(value || '').trim().replace(/[\s().-]/g, '');
-  if (!/^\+?\d+$/.test(compact)) return false;
-  let national = compact;
-  if (compact.startsWith('+60')) national = '0' + compact.slice(3);
-  else if (compact.startsWith('60')) national = '0' + compact.slice(2);
-  return /^01(?:[15]\d{8}|[02-46-9]\d{7})$/.test(national) || /^0[3-9]\d{7,8}$/.test(national);
-}
 
 async function getAttempts(email) {
   const row = await db.get('SELECT * FROM login_attempts WHERE email = ?', email);
@@ -94,11 +85,11 @@ function secretCodeMatches(code) {
 router.post('/register', handle(async (req, res) => {
   const body = req.body || {};
   const role       = body.role === 'admin' ? 'admin' : 'student';
-  const fullName   = String(body.fullName || '').trim().replace(/\s+/g, ' ');
-  const email      = normalizeEmail(body.email);
+  const fullName   = FieldRules.cleanName(body.fullName);
+  const email      = FieldRules.normalizeEmail(body.email);
   const phone      = String(body.phone || '').trim();
-  const whatsapp   = String(body.whatsapp || '').trim() || phone;
-  const campusId   = String(body.campusId || '').trim().toUpperCase();
+  const whatsapp   = String(body.whatsapp || '').trim() || phone;   // optional: defaults to the phone number
+  const campusId   = FieldRules.normalizeId(body.campusId);
   const department = role === 'admin' ? 'admin' : String(body.department || '');
   const password   = String(body.password || '');
 
@@ -108,26 +99,28 @@ router.post('/register', handle(async (req, res) => {
     const lockedUntil = await adminCodeLocked(key);
     if (lockedUntil) {
       const minutes = Math.ceil((lockedUntil - now()) / 60000);
-      return res.status(429).json({ error: `Too many wrong secret codes. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`, fields: { secretCode: 'Temporarily locked.' } });
+      return res.status(429).json({ error: `Too many wrong admin codes. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`, fields: { secretCode: 'Temporarily locked.' } });
     }
     if (!secretCodeMatches(body.secretCode)) {
       const result = await recordAdminCodeFailure(key);
-      if (result.lockedUntil) await notifyAdmins('Admin sign-up blocked', `Repeated wrong admin secret codes from ${req.ip}. Registration locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`);
+      if (result.lockedUntil) await notifyAdmins('Admin sign-up blocked', `Repeated wrong admin codes from ${req.ip}. Registration locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`);
       const msg = result.lockedUntil
-        ? `Too many wrong secret codes. Admin registration is locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`
-        : `Invalid admin secret code. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left.`;
+        ? `Too many wrong admin codes. Admin registration is locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`
+        : `Invalid admin code. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left.`;
       return res.status(result.lockedUntil ? 429 : 403).json({ error: msg, fields: { secretCode: msg } });
     }
   }
 
   const errors = {};
-  if (fullName.length < 3 || fullName.length > 80 || !NAME_REGEX.test(fullName)) errors.fullName = 'Enter your full name (3–80 letters).';
-  if (!EMAIL_REGEX.test(email) || email.length > 120) errors.email = 'Enter a valid email address.';
-  else if (role === 'student' && !email.endsWith(STUDENT_DOMAIN)) errors.email = `Students must use their university email (${STUDENT_DOMAIN}).`;
-  if (!isValidMalaysianPhone(phone)) errors.phone = 'Enter a valid Malaysian phone number.';
-  if (!isValidMalaysianPhone(whatsapp)) errors.whatsapp = 'Enter a valid WhatsApp number.';
-  if (!/^[A-Z0-9]{4,15}$/.test(campusId)) errors.campusId = 'ID must be 4–15 letters or numbers.';
-  if (role === 'student' && !DEPARTMENTS.includes(department)) errors.department = 'Select a valid programme.';
+  const checks = {
+    fullName:   FieldRules.fullName(fullName),
+    email:      FieldRules.email(email, role),
+    phone:      FieldRules.phone(phone),
+    whatsapp:   FieldRules.whatsapp(whatsapp),
+    campusId:   FieldRules.campusId(campusId, role),
+    department: FieldRules.department(department, role),
+  };
+  for (const [field, message] of Object.entries(checks)) if (message) errors[field] = message;
 
   const pwResult = PasswordRules.validate(password, { email, fullName });
   if (!pwResult.valid) errors.password = pwResult.errors[0];
@@ -143,7 +136,7 @@ router.post('/register', handle(async (req, res) => {
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   await db.run(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash, trust_points)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, role, fullName, email, phone, whatsapp, campusId, department, hash, config.TRUST_START);
-  if (role === 'admin') await notifyAdmins('New admin registered', `${fullName} (${email}) registered as an admin using the secret code.`, 'manage-users.html');
+  if (role === 'admin') await notifyAdmins('New admin registered', `${fullName} (${email}) registered as an admin using the admin code.`, 'manage-users.html');
 
   res.status(201).json({ message: 'Account created. You can now sign in.' });
 }));
@@ -298,4 +291,4 @@ router.post('/reset', handle(async (req, res) => {
   res.json({ message: 'Password updated. Sign in with your new password.' });
 }));
 
-module.exports = { router, isValidMalaysianPhone, NAME_REGEX, DEPARTMENTS };
+module.exports = { router };

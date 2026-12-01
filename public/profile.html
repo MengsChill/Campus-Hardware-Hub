@@ -91,7 +91,7 @@
               <div class="form-group">
                 <label for="newPassword">New password</label>
                 <div class="input-wrapper">
-                  <input type="password" id="newPassword" autocomplete="new-password" maxlength="128" />
+                  <input type="password" id="newPassword" autocomplete="new-password" maxlength="64" />
                   <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password">Show</button>
                 </div>
                 <div class="strength-bar-wrap" id="strengthWrap" hidden>
@@ -104,7 +104,7 @@
               <div class="form-group">
                 <label for="confirmNewPassword">Confirm new password</label>
                 <div class="input-wrapper">
-                  <input type="password" id="confirmNewPassword" autocomplete="new-password" maxlength="128" />
+                  <input type="password" id="confirmNewPassword" autocomplete="new-password" maxlength="64" />
                 </div>
                 <span class="error-msg" id="confirmNewPasswordErr"></span>
               </div>
@@ -124,6 +124,7 @@
   </div>
 
   <script src="js/password-rules.js"></script>
+  <script src="js/field-rules.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
   <script src="js/pages/profile.js"></script>

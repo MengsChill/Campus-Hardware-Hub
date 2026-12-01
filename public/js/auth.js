@@ -84,7 +84,7 @@ function showAlert(id, message, type = 'error') {
 
 /* ── Password feedback (strength bar + checklist) ─── */
 const PASSWORD_REQUIREMENTS = [
-  ['length',   'At least 10 characters'],
+  ['length',   '10–64 characters'],
   ['upper',    'One uppercase letter (A–Z)'],
   ['lower',    'One lowercase letter (a–z)'],
   ['number',   'One number (0–9)'],
