@@ -46,12 +46,13 @@ npm test           # API tests on a temporary local database (escrow flow, auth,
 ### Deploying on Render
 
 `render.yaml` uses the **free plan**. Render's own disk is wiped on every restart, so all
-data and photos live in Supabase instead. In the Render dashboard, set `DATABASE_URL`,
-`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` under **Environment**. The tables and the
-photo bucket are created automatically on first start.
+data and photos live in Supabase instead. `DATABASE_URL`, `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are stored in the Render environment group **Campus Hardware Hub**,
+which `render.yaml` links to the service. The tables and the photo bucket are created
+automatically on first start.
 
-For speed, keep the Render service and the Supabase project in the **same region**.
-Every page makes several database queries, and each one has to travel between the two.
+The service runs in **Singapore**, the same region as the Supabase project. Every page makes
+several database queries, so the two must stay close together for the site to feel fast.
 
 To copy the old laptop data (`data/campus.db` and `uploads/`) into Supabase once:
 `node --env-file=.env scripts/copy-local-data.js` (add `--skip-demo` to leave out the demo accounts).
