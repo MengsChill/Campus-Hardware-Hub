@@ -3,17 +3,15 @@
    Trust Points, escrow ledger, image uploads, dates.
    ============================================================ */
 
-const path   = require('node:path');
-const fs     = require('node:fs');
 const crypto = require('node:crypto');
 const { db } = require('./db');
 const config = require('./config');
+const storage = require('./storage');
 
 const IS_PROD        = process.env.NODE_ENV === 'production';
 const SESSION_COOKIE = 'chh_session';
 const SESSION_HOURS  = 12;
 const REMEMBER_DAYS  = 30;
-const UPLOAD_DIR     = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const CATEGORIES = {
@@ -65,15 +63,11 @@ class HttpError extends Error {
 const fail = (status, message, fields) => { throw new HttpError(status, message, fields); };
 const handle = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-/** Run several statements atomically. */
-function transaction(fn) {
-  db.exec('BEGIN');
-  try { const result = fn(); db.exec('COMMIT'); return result; }
-  catch (err) { db.exec('ROLLBACK'); throw err; }
-}
+/** Run several statements atomically (fn is async; its queries join the transaction). */
+const transaction = fn => db.transaction(fn);
 
-function ratingSummary(where, param) {
-  const row = db.prepare(`SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE ${where} AND removed = 0`).get(param);
+async function ratingSummary(where, param) {
+  const row = await db.get(`SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE ${where} AND removed = 0`, param);
   return { average: row.avg, count: row.n };
 }
 
@@ -116,29 +110,29 @@ setInterval(() => {
   }
 }, ONLINE_FOR).unref();
 
-function createSession(res, userId, remember) {
+async function createSession(res, userId, remember) {
   const token  = crypto.randomBytes(32).toString('base64url');
   const maxAge = remember ? REMEMBER_DAYS * 24 * 3600 * 1000 : SESSION_HOURS * 3600 * 1000;
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .run(sha256(token), userId, now() + maxAge);
+  await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, now() + maxAge);
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true, secure: IS_PROD, sameSite: 'lax', path: '/',
     ...(remember ? { maxAge } : {}),
   });
 }
 
-function getSessionUser(req) {
+async function getSessionUser(req) {
   if (req._user !== undefined) return req._user;
   const token = req.cookies[SESSION_COOKIE];
   req._user = token
-    ? db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-                  WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`).get(sha256(token), now()) || null
+    ? await db.get(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+                  WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`, sha256(token), now()) || null
     : null;
   return req._user;
 }
 
-function requireAuth(req, res, next) {
-  const user = getSessionUser(req);
+async function requireAuth(req, res, next) {
+  let user;
+  try { user = await getSessionUser(req); } catch (err) { return next(err); }
   if (!user) return res.status(401).json({ error: 'Please sign in to continue.' });
   req.user = user;
   if (user.role === 'student') lastActive.set(user.id, now());
@@ -152,58 +146,57 @@ function requireStudent(req, res, next) {
 }
 
 /* ── Notifications & history ──────────────────────── */
-function notify(userId, title, body, link = null) {
-  db.prepare('INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, ?)').run(userId, title, body, link);
+async function notify(userId, title, body, link = null) {
+  await db.run('INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, ?)', userId, title, body, link);
 }
-function notifyAdmins(title, body, link) {
-  db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all()
-    .forEach(admin => notify(admin.id, title, body, link));
+async function notifyAdmins(title, body, link) {
+  for (const admin of await db.all("SELECT id FROM users WHERE role = 'admin' AND status = 'active'")) {
+    await notify(admin.id, title, body, link);
+  }
 }
-function logEvent(loanId, actorId, action, note = null) {
-  db.prepare('INSERT INTO loan_events (loan_id, actor_id, action, note) VALUES (?, ?, ?, ?)').run(loanId, actorId, action, note);
+async function logEvent(loanId, actorId, action, note = null) {
+  await db.run('INSERT INTO loan_events (loan_id, actor_id, action, note) VALUES (?, ?, ?, ?)', loanId, actorId, action, note);
 }
 
 /* ── Trust Points ─────────────────────────────────── */
 /** Change a user's Trust Points, record why, and flag the account if it drops too low. */
-function adjustTrust(userId, delta, reason, refType = null, refId = null) {
+async function adjustTrust(userId, delta, reason, refType = null, refId = null) {
   if (!delta) return;
-  const user = db.prepare('SELECT trust_points, flagged, full_name, role FROM users WHERE id = ?').get(userId);
+  const user = await db.get('SELECT trust_points, flagged, full_name, role FROM users WHERE id = ?', userId);
   if (!user || user.role !== 'student') return;
   const balance = user.trust_points + delta;
-  db.prepare('UPDATE users SET trust_points = ? WHERE id = ?').run(balance, userId);
-  db.prepare('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(userId, delta, balance, reason, refType, refId);
-  notify(userId, delta > 0 ? `+${delta} Trust Points` : `${delta} Trust Points`, `${reason}. Your balance is now ${balance}.`, 'profile.html');
+  await db.run('UPDATE users SET trust_points = ? WHERE id = ?', balance, userId);
+  await db.run('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?)', userId, delta, balance, reason, refType, refId);
+  await notify(userId, delta > 0 ? `+${delta} Trust Points` : `${delta} Trust Points`, `${reason}. Your balance is now ${balance}.`, 'profile.html');
 
   if (balance < config.TRUST_FLAG_BELOW && !user.flagged) {
-    db.prepare("UPDATE users SET flagged = 1, flagged_at = datetime('now') WHERE id = ?").run(userId);
-    notifyAdmins('Account flagged', `${user.full_name} dropped to ${balance} Trust Points and needs review.`, 'manage-users.html?filter=flagged');
+    await db.run("UPDATE users SET flagged = 1, flagged_at = now_text() WHERE id = ?", userId);
+    await notifyAdmins('Account flagged', `${user.full_name} dropped to ${balance} Trust Points and needs review.`, 'manage-users.html?filter=flagged');
   }
 }
 
 /* ── Escrow ledger ────────────────────────────────── */
-function addTransaction(loanId, userId, type, amount, prefix, extra = {}) {
+async function addTransaction(loanId, userId, type, amount, prefix, extra = {}) {
   if (amount <= 0) return null;
   const reference = ref(prefix);
-  db.prepare(`INSERT INTO transactions (loan_id, user_id, type, amount, method, card_last4, reference, note)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(loanId, userId, type, amount, extra.method || null, extra.last4 || null, reference, extra.note || null);
+  await db.run(`INSERT INTO transactions (loan_id, user_id, type, amount, method, card_last4, reference, note)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, loanId, userId, type, amount, extra.method || null, extra.last4 || null, reference, extra.note || null);
   return reference;
 }
 
 /** Money still held in escrow for a booking (sen). */
-function escrowBalance(loanId) {
-  const row = db.prepare(`SELECT
+async function escrowBalance(loanId) {
+  const row = await db.get(`SELECT
       COALESCE(SUM(CASE WHEN type = 'payment' THEN amount END), 0) AS paid_in,
       COALESCE(SUM(CASE WHEN type != 'payment' THEN amount END), 0) AS paid_out
-    FROM transactions WHERE loan_id = ?`).get(loanId);
+    FROM transactions WHERE loan_id = ?`, loanId);
   return row.paid_in - row.paid_out;
 }
 
 /** Refund everything still held for a booking to the borrower. */
-function refundAll(loan, note) {
-  const amount = escrowBalance(loan.id);
-  return amount > 0 ? { amount, reference: addTransaction(loan.id, loan.borrower_id, 'refund', amount, 'RFD', { note }) } : null;
+async function refundAll(loan, note) {
+  const amount = await escrowBalance(loan.id);
+  return amount > 0 ? { amount, reference: await addTransaction(loan.id, loan.borrower_id, 'refund', amount, 'RFD', { note }) } : null;
 }
 
 /* ── Image uploads ────────────────────────────────── */
@@ -213,30 +206,24 @@ const SIGNATURES = {
   webp: buf => buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP',
 };
 
-function saveImage(dataUrl, folder) {
+async function saveImage(dataUrl, folder) {
   const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
   if (!match) fail(400, 'Please upload a JPG, PNG or WebP image.');
   const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
   const buffer = Buffer.from(match[2], 'base64');
   if (buffer.length > MAX_IMAGE_BYTES) fail(400, 'Image is too large (max 5 MB).');
   if (!SIGNATURES[ext](buffer)) fail(400, 'The file is not a valid image.');
-  const dir = path.join(UPLOAD_DIR, folder);
-  fs.mkdirSync(dir, { recursive: true });
-  const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(dir, name), buffer);
-  return `${folder}/${name}`;
+  const relPath = `${folder}/${crypto.randomBytes(16).toString('hex')}.${ext}`;
+  await storage.save(relPath, buffer);
+  return relPath;
 }
 
-function deleteImage(relPath) {
-  if (!relPath) return;
-  const full = path.join(UPLOAD_DIR, relPath);
-  if (full.startsWith(UPLOAD_DIR + path.sep)) fs.rm(full, { force: true }, () => {});
-}
+const deleteImage = relPath => storage.remove(relPath);
 
 const imageUrl = relPath => (relPath ? '/uploads/' + relPath : null);
 
 module.exports = {
-  config, IS_PROD, SESSION_COOKIE, UPLOAD_DIR, CATEGORIES, CONDITIONS, PROGRAMMES,
+  config, IS_PROD, SESSION_COOKIE, CATEGORIES, CONDITIONS, PROGRAMMES,
   COMMITTED, OPEN, FINAL, sqlList,
   sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, sqlNow, today, addDays, daysBetween, isDateStr, isDateTimeStr,
   HttpError, fail, handle, transaction, ratingSummary, publicUser, canRateInChat,

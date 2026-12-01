@@ -7,40 +7,56 @@ that rise and fall with their behaviour.
 
 ## Running it
 
-Requires **Node.js 22.13 or newer** (uses the built-in `node:sqlite`).
+Requires **Node.js 22.13 or newer**.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev                          # local database in data/, photos in uploads/
+npm run dev:supabase                 # use the shared Supabase database (needs a .env file)
 ```
 
-The database (`data/campus.db`) and uploaded photos (`uploads/`) are created on first run.
-Delete both folders to start again with fresh demo data.
+The data is stored in **Supabase** (PostgreSQL + Storage) when `DATABASE_URL` is set, so the
+Render link keeps everything permanently. Without it, the app uses a private local database
+in `data/pglite` and photos in `uploads/`. Delete both folders to start again from empty.
+
+To use Supabase on your laptop, copy `.env.example` to `.env` and fill it in. Never commit `.env`.
+
+**First admin:** the site starts with no accounts. Register, choose **Admin**, and enter the
+admin secret code (`ADMIN_SECRET_CODE`; on Render it is under the service's **Environment** tab).
 
 No hardware is listed at the start. Add items through **My Listings → Add a listing**, or
 follow **[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** to insert them into the database.
 
 ```bash
-npm test           # API tests on a temporary database (escrow flow, auth, paging, demo mode)
+npm test           # API tests on a temporary local database (escrow flow, auth, paging, demo mode)
 ```
 
 ### Settings (environment variables)
 
 | Variable | Purpose |
 |----------|---------|
-| `DEMO_MODE=true` | Public demo: shows a "data resets" notice and one-click demo sign-in buttons |
+| `DATABASE_URL` | Supabase **Session pooler** connection string. Unset = local database |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Store photos in a private Supabase Storage bucket (`uploads`). Unset = local `uploads/` folder |
 | `ADMIN_SECRET_CODE` | Secret code required to register an admin account |
+| `SEED_DEMO_DATA=true` | Create the four demo accounts below when the database is empty (the tests use this) |
+| `DEMO_MODE=true` | Show a "data resets" notice and one-click demo sign-in buttons (only with `SEED_DEMO_DATA`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Email password-reset codes. Without `SMTP_HOST`, production hides "Forgot password?"; locally the code is shown on screen |
-| `DATA_DIR`, `UPLOAD_DIR` | Where the database and photos are stored |
+| `DATA_DIR`, `UPLOAD_DIR` | Where the local database and photos are stored (when Supabase is not used) |
 
 ### Deploying on Render
 
-`render.yaml` uses the **free plan**, which has no persistent disk: the database and photos
-reset to the demo data whenever the service restarts or wakes from sleep. `DEMO_MODE` is on so
-users are told this. For permanent data, switch to a paid plan and mount a disk at `DATA_DIR`
-and `UPLOAD_DIR`.
+`render.yaml` uses the **free plan**. Render's own disk is wiped on every restart, so all
+data and photos live in Supabase instead. In the Render dashboard, set `DATABASE_URL`,
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` under **Environment**. The tables and the
+photo bucket are created automatically on first start.
 
-### Demo accounts
+For speed, keep the Render service and the Supabase project in the **same region**.
+Every page makes several database queries, and each one has to travel between the two.
+
+To copy the old laptop data (`data/campus.db` and `uploads/`) into Supabase once:
+`node --env-file=.env scripts/copy-local-data.js` (add `--skip-demo` to leave out the demo accounts).
+
+### Demo accounts (tests and `SEED_DEMO_DATA=true` only)
 
 | Role    | Email                        | Password         | Notes |
 |---------|------------------------------|------------------|-------|
@@ -98,7 +114,8 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 server.js               Express app: pages, API mounting, background jobs
 server/                 Back end
   config.js             All business rules (Trust Points, limits, windows, admin code)
-  db.js                 SQLite schema and demo data
+  db.js                 PostgreSQL schema, query helpers and demo data
+  storage.js            Photo storage (Supabase Storage or local uploads/)
   helpers.js            Sessions, guards, notifications, Trust Points, escrow ledger, uploads
   routes/               auth · tools · loans · disputes · reviews · account · admin
 public/                 Front end (served to the browser)

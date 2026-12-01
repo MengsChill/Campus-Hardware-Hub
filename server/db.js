@@ -1,44 +1,123 @@
 /* ============================================================
-   Database: schema and demo seed data
+   Database: PostgreSQL schema, query helpers and demo seed data
+
+   DATABASE_URL set   → Supabase (or any PostgreSQL server).
+   DATABASE_URL unset → PGlite, a local PostgreSQL stored in data/pglite
+                        (for laptop development and the tests).
+
+   Queries use `?` placeholders, like before:
+     await db.get(sql, ...params)    → first row (or undefined)
+     await db.all(sql, ...params)    → all rows
+     await db.run(sql, ...params)    → { changes }
+     await db.insert(sql, ...params) → id of the new row
    ============================================================ */
 
 const path   = require('node:path');
 const fs     = require('node:fs');
-const { DatabaseSync } = require('node:sqlite');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const bcrypt = require('bcryptjs');
 const config = require('./config');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-const DB_FILE  = path.join(DATA_DIR, 'campus.db');
-const SCHEMA_VERSION = 2;
 const BCRYPT_ROUNDS = 12;
+const DATABASE_URL  = process.env.DATABASE_URL;
+const DATA_DIR      = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
-
-// A database from the first prototype has a different structure; keep it as a
-// backup and start fresh rather than attempting a risky migration.
-if (fs.existsSync(DB_FILE)) {
-  const probe = new DatabaseSync(DB_FILE);
-  const version = probe.prepare('PRAGMA user_version').get().user_version;
-  const hasUsers = probe.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
-  probe.close();
-  if (hasUsers && version < SCHEMA_VERSION) {
-    const backup = path.join(DATA_DIR, `campus.v${version || 1}.backup.db`);
-    fs.renameSync(DB_FILE, backup);
-    for (const ext of ['-wal', '-shm']) fs.rmSync(DB_FILE + ext, { force: true });
-    console.log(`Old database moved to ${path.relative(process.cwd(), backup)}; created a new one.`);
-  }
+/* ── Driver ───────────────────────────────────────── */
+// Both drivers expose query(text, params) → { rows, rowCount }.
+let driver;
+if (DATABASE_URL) {
+  const pg = require('pg');
+  // COUNT/SUM/ROUND return bigint/numeric, which pg hands back as strings.
+  pg.types.setTypeParser(20, Number);
+  pg.types.setTypeParser(1700, Number);
+  const pool = new pg.Pool({
+    connectionString: DATABASE_URL,
+    max: Number(process.env.DB_POOL_SIZE) || 5,
+    ssl: /localhost|127\.0\.0\.1/.test(DATABASE_URL) ? false : { rejectUnauthorized: false },
+  });
+  pool.on('error', err => console.error('[db] idle client error:', err.message));
+  driver = {
+    query: (text, params) => pool.query(text, params),
+    exec: text => pool.query(text),
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await fn({ query: (text, params) => client.query(text, params) });
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    close: () => pool.end(),
+  };
+} else {
+  let PGlite;
+  try { ({ PGlite } = require('@electric-sql/pglite')); }
+  catch { throw new Error('DATABASE_URL is not set. Set it to your Supabase connection string, or run `npm install` to use the local database.'); }
+  const dir = path.join(DATA_DIR, 'pglite');
+  fs.mkdirSync(dir, { recursive: true });
+  const lite = new PGlite(dir, { parsers: { 20: Number, 1700: Number } });
+  const wrap = q => ({ query: async (text, params) => {
+    const r = await q.query(text, params);
+    return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };
+  } });
+  driver = {
+    ...wrap(lite),
+    exec: text => lite.exec(text),
+    transaction: fn => lite.transaction(tx => fn(wrap(tx))),
+    close: () => lite.close(),
+  };
 }
 
-const db = new DatabaseSync(DB_FILE);
+/* ── Query helpers ────────────────────────────────── */
+const txStore = new AsyncLocalStorage();   // the open transaction, if any
 
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
+/** Turn `?` placeholders into $1, $2 … (skipping quoted text). */
+function toPg(sql) {
+  let n = 0, out = '', quote = null;
+  for (const ch of sql) {
+    if (quote) { if (ch === quote) quote = null; out += ch; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; out += ch; continue; }
+    out += ch === '?' ? '$' + (++n) : ch;
+  }
+  return out;
+}
+
+const params = list => list.map(v => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
+
+async function query(sql, list) {
+  const conn = txStore.getStore() || driver;
+  return conn.query(toPg(sql), params(list));
+}
+
+const db = {
+  get:    async (sql, ...p) => (await query(sql, p)).rows[0],
+  all:    async (sql, ...p) => (await query(sql, p)).rows,
+  run:    async (sql, ...p) => ({ changes: (await query(sql, p)).rowCount }),
+  insert: async (sql, ...p) => (await query(sql + ' RETURNING id', p)).rows[0].id,
+  /** Run several statements atomically. Queries inside fn join the transaction automatically. */
+  transaction(fn) {
+    if (txStore.getStore()) return fn();
+    return driver.transaction(conn => txStore.run(conn, fn));
+  },
+  close: () => driver.close(),
+};
+
+/* ── Schema ───────────────────────────────────────── */
+// Timestamps are stored as UTC text 'YYYY-MM-DD HH:MM:SS' (as before), so now_text() fills them in.
+// Millisecond timestamps (expires_at, locked_until …) need BIGINT.
+const SCHEMA = `
+  CREATE OR REPLACE FUNCTION now_text() RETURNS text LANGUAGE sql STABLE AS
+    $fn$ SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') $fn$;
 
   /* ── Module 1: users & Trust Points ── */
   CREATE TABLE IF NOT EXISTS users (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    id            INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     role          TEXT NOT NULL DEFAULT 'student',        -- student | admin
     full_name     TEXT NOT NULL,
     email         TEXT NOT NULL UNIQUE,
@@ -52,39 +131,39 @@ db.exec(`
     trust_points  INTEGER NOT NULL DEFAULT ${config.TRUST_START},
     flagged       INTEGER NOT NULL DEFAULT 0,
     flagged_at    TEXT,
-    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at    TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS trust_events (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    id         INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     delta      INTEGER NOT NULL,
     balance    INTEGER NOT NULL,
     reason     TEXT NOT NULL,
     ref_type   TEXT,
     ref_id     INTEGER,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
+    expires_at BIGINT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY, failed_count INTEGER NOT NULL DEFAULT 0,
-    locked_until INTEGER NOT NULL DEFAULT 0, last_failed_at INTEGER NOT NULL DEFAULT 0
+    locked_until BIGINT NOT NULL DEFAULT 0, last_failed_at BIGINT NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS admin_code_attempts (
     key TEXT PRIMARY KEY, failed_count INTEGER NOT NULL DEFAULT 0,
-    locked_until INTEGER NOT NULL DEFAULT 0, last_failed_at INTEGER NOT NULL DEFAULT 0
+    locked_until BIGINT NOT NULL DEFAULT 0, last_failed_at BIGINT NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS password_resets (
-    email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
-    created_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+    email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL,
+    created_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
   );
 
   /* ── Module 2: listings ── */
   CREATE TABLE IF NOT EXISTS tools (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     owner_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name           TEXT NOT NULL,
     category       TEXT NOT NULL,
@@ -97,11 +176,11 @@ db.exec(`
     deposit        INTEGER NOT NULL DEFAULT 0,             -- sen
     status         TEXT NOT NULL DEFAULT 'available',      -- available | maintenance | removed
     removed_reason TEXT,
-    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at     TEXT NOT NULL DEFAULT now_text(),
+    updated_at     TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS tool_photos (
-    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    id       INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     tool_id  INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
     path     TEXT NOT NULL,
     position INTEGER NOT NULL DEFAULT 0
@@ -112,7 +191,7 @@ db.exec(`
        → active (PIN verified) → return_pending → completed
      ↘ cancelled / declined / voided (full refund)     ↘ disputed → completed            */
   CREATE TABLE IF NOT EXISTS loans (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    id                INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     tool_id           INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
     borrower_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     owner_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -129,7 +208,7 @@ db.exec(`
     handover_location TEXT,
     pin               TEXT,
     pin_attempts      INTEGER NOT NULL DEFAULT 0,
-    pin_locked_until  INTEGER NOT NULL DEFAULT 0,
+    pin_locked_until  BIGINT NOT NULL DEFAULT 0,
     owner_note        TEXT,
     paid_at           TEXT,
     confirmed_at      TEXT,
@@ -141,22 +220,22 @@ db.exec(`
     completed_at      TEXT,
     cancelled_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
     cancel_reason     TEXT,
-    created_at        TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at        TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at        TEXT NOT NULL DEFAULT now_text(),
+    updated_at        TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS handover_proposals (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    id            INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     loan_id       INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
     proposer_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     handover_time TEXT NOT NULL,
     location      TEXT NOT NULL,
     message       TEXT,
     status        TEXT NOT NULL DEFAULT 'open',            -- open | accepted | declined | superseded
-    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at    TEXT NOT NULL DEFAULT now_text()
   );
   -- Escrow ledger. payment = money in from the borrower; everything else = money out.
   CREATE TABLE IF NOT EXISTS transactions (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    id         INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     loan_id    INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     type       TEXT NOT NULL,                              -- payment | release_fee | refund | deposit_deduction
@@ -165,27 +244,27 @@ db.exec(`
     card_last4 TEXT,
     reference  TEXT NOT NULL,
     note       TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS loan_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     loan_id INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
     actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     action TEXT NOT NULL, note TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS messages (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    id         INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     loan_id    INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
     sender_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     body       TEXT NOT NULL,
     read_at    TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
 
   /* ── Module 5: disputes ── */
   CREATE TABLE IF NOT EXISTS disputes (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     loan_id        INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
     filed_by       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     against_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -199,33 +278,33 @@ db.exec(`
     admin_note     TEXT,
     decided_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     decided_at     TEXT,
-    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at     TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS dispute_evidence (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     dispute_id INTEGER NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     path TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS dispute_statements (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     dispute_id INTEGER NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     body TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
   CREATE TABLE IF NOT EXISTS dispute_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     dispute_id INTEGER NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
     actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     action TEXT NOT NULL, note TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
 
   /* ── Module 6: reviews ── */
   CREATE TABLE IF NOT EXISTS reviews (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     loan_id        INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
     reviewer_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     target_type    TEXT NOT NULL,                          -- user | tool
@@ -237,18 +316,18 @@ db.exec(`
     removed        INTEGER NOT NULL DEFAULT 0,
     removed_reason TEXT,
     bonus_points   INTEGER NOT NULL DEFAULT 0,
-    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at     TEXT NOT NULL DEFAULT now_text(),
+    updated_at     TEXT NOT NULL DEFAULT now_text(),
     UNIQUE (loan_id, reviewer_id, target_type)
   );
 
   CREATE TABLE IF NOT EXISTS notifications (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL, body TEXT NOT NULL,
     link TEXT,
     is_read INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT now_text()
   );
 
   CREATE INDEX IF NOT EXISTS idx_tools_owner    ON tools(owner_id);
@@ -262,53 +341,57 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_reviews_user   ON reviews(target_user_id);
   CREATE INDEX IF NOT EXISTS idx_reviews_tool   ON reviews(tool_id);
   CREATE INDEX IF NOT EXISTS idx_notif_user     ON notifications(user_id, is_read);
-  PRAGMA user_version = ${SCHEMA_VERSION};
-`);
+`;
 
-/* ── Demo data (only on a brand-new database) ─────── */
+/* ── Demo data ────────────────────────────────────── */
+// Only created when SEED_DEMO_DATA=true (the tests use it) and the database has no users.
+// The real site starts empty: register the first admin with ADMIN_SECRET_CODE.
 const DEMO_USERS = [
   { key: 'admin',  role: 'admin',   fullName: 'System Admin',  email: 'admin@admin.com',            password: 'Admin#Lab2026',  campusId: 'ADMIN001',   department: 'admin' },
   { key: 'ahmad',  role: 'student', fullName: 'Ahmad Ridhwan', email: 'ahmad@student.tarc.edu.my',  password: 'Borrow#Tools26', campusId: '21WMR12345', department: 'electrical' },
   { key: 'sara',   role: 'student', fullName: 'Sara Wong',     email: 'sara@student.tarc.edu.my',   password: 'Lend#Gadget26',  campusId: '22WMR54321', department: 'cs' },
   { key: 'daniel', role: 'student', fullName: 'Daniel Tan',    email: 'daniel@student.tarc.edu.my', password: 'Probe#Scope26',  campusId: '23WMR77777', department: 'mechanical' },
 ];
+const SEED_DEMO = process.env.SEED_DEMO_DATA === 'true';
 
-function seed() {
-  if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0) return;
+async function seed() {
+  if ((await db.get('SELECT COUNT(*) AS n FROM users')).n > 0) return;
+  const ts = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 19).replace('T', ' ');
 
-  const ts  = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 19).replace('T', ' ');
-  const run = (sql, ...params) => Number(db.prepare(sql).run(...params).lastInsertRowid);
+  await db.transaction(async () => {
+    const u = {};
+    for (const x of DEMO_USERS) {
+      u[x.key] = await db.insert(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash, created_at)
+                                  VALUES (?, ?, ?, '011-12345678', '011-12345678', ?, ?, ?, ?)`,
+        x.role, x.fullName, x.email, x.campusId, x.department, bcrypt.hashSync(x.password, BCRYPT_ROUNDS), ts(-40));
+    }
 
-  const u = {};
-  for (const x of DEMO_USERS) {
-    u[x.key] = run(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash, created_at)
-                    VALUES (?, ?, ?, '011-12345678', '011-12345678', ?, ?, ?, ?)`,
-      x.role, x.fullName, x.email, x.campusId, x.department, bcrypt.hashSync(x.password, BCRYPT_ROUNDS), ts(-40));
-  }
+    const trust = async (user, delta, reason, refType, at) => {
+      const { trust_points } = await db.get('SELECT trust_points FROM users WHERE id = ?', user);
+      const balance = trust_points + delta;
+      await db.run('UPDATE users SET trust_points = ? WHERE id = ?', balance, user);
+      await db.run('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, created_at) VALUES (?, ?, ?, ?, ?, ?)', user, delta, balance, reason, refType, at);
+    };
 
-  // No hardware is seeded: students add their own listings from My Listings → Add a listing.
-  // See ADDING-HARDWARE.md for how to add items (through the website or straight into the database).
-
-  const trust = (user, delta, reason, refType, refId, at) => {
-    const row = db.prepare('SELECT trust_points FROM users WHERE id = ?').get(user);
-    const balance = row.trust_points + delta;
-    db.prepare('UPDATE users SET trust_points = ? WHERE id = ?').run(balance, user);
-    run('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', user, delta, balance, reason, refType, refId, at);
-  };
-
-  // Daniel has a poor record, so his account starts flagged for the admin to review.
-  trust(u.daniel, -config.TRUST_PENALTY.damage, 'Confirmed violation: damaged item', 'dispute', null, ts(-25));
-  trust(u.daniel, -config.TRUST_PENALTY.lost, 'Confirmed violation: lost item', 'dispute', null, ts(-18));
-  trust(u.daniel, config.TRUST_BONUS_ON_TIME, 'Returned on time', 'loan', null, ts(-15));
-  trust(u.daniel, 3, '5★ rating received', 'review', null, ts(-15));
-  db.prepare("UPDATE users SET flagged = 1, flagged_at = ? WHERE id = ?").run(ts(-18), u.daniel);
-  run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'manage-users.html?filter=flagged')`,
-    u.admin, 'Account flagged', 'Daniel Tan dropped below 50 Trust Points and needs review.');
+    // Daniel has a poor record, so his account starts flagged for the admin to review.
+    await trust(u.daniel, -config.TRUST_PENALTY.damage, 'Confirmed violation: damaged item', 'dispute', ts(-25));
+    await trust(u.daniel, -config.TRUST_PENALTY.lost, 'Confirmed violation: lost item', 'dispute', ts(-18));
+    await trust(u.daniel, config.TRUST_BONUS_ON_TIME, 'Returned on time', 'loan', ts(-15));
+    await trust(u.daniel, 3, '5★ rating received', 'review', ts(-15));
+    await db.run('UPDATE users SET flagged = 1, flagged_at = ? WHERE id = ?', ts(-18), u.daniel);
+    await db.run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'manage-users.html?filter=flagged')`,
+      u.admin, 'Account flagged', 'Daniel Tan dropped below 50 Trust Points and needs review.');
+  });
 
   console.log('Seeded demo accounts:');
   DEMO_USERS.forEach(x => console.log(`  ${x.role.padEnd(8)} ${x.email.padEnd(28)} ${x.password}`));
-  console.log(`  Admin registration secret code: ${config.ADMIN_SECRET_CODE}`);
 }
-seed();
 
-module.exports = { db, BCRYPT_ROUNDS, DEMO_USERS };
+/** Create missing tables (safe to run on every start), then seed demo data if asked. */
+const ready = (async () => {
+  await driver.exec(SCHEMA);
+  if (SEED_DEMO) await seed();
+})();
+ready.catch(err => console.error('[db] setup failed:', err.message));
+
+module.exports = { db, ready, BCRYPT_ROUNDS, DEMO_USERS, SEED_DEMO };

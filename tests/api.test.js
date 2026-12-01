@@ -12,16 +12,20 @@ const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chh-test-'));
 process.env.DATA_DIR   = path.join(tmp, 'data');
 process.env.UPLOAD_DIR = path.join(tmp, 'uploads');
+process.env.SEED_DEMO_DATA = 'true';   // the tests sign in with the demo accounts
+// Always use a fresh local database and local photo folder, never the real Supabase project.
+delete process.env.DATABASE_URL;
+delete process.env.SUPABASE_URL;
 delete process.env.NODE_ENV;
 delete process.env.SMTP_HOST;
 
 const app = require('../server');
-const { db } = require('../server/db');
+const { db, ready } = require('../server/db');
 
 let server, base;
 after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
-  db.close();
+  await db.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -49,6 +53,7 @@ const PHOTO = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0
 
 let borrower, lender, admin, tool;
 before(async () => {
+  await ready;
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;

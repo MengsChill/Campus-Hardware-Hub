@@ -19,7 +19,9 @@ const MAX_EVIDENCE = 4;
 const DISPUTE_SELECT = `
   SELECT d.*, l.tool_id, l.borrower_id, l.owner_id, l.deposit, l.start_date, l.end_date, l.status AS loan_status, l.return_photo, l.return_note,
          t.name AS tool_name, b.full_name AS borrower_name, o.full_name AS owner_name, f.full_name AS filed_by_name, a.full_name AS decided_by_name,
-         b.trust_points AS borrower_trust
+         b.trust_points AS borrower_trust,
+         (SELECT COALESCE(SUM(CASE WHEN x.type = 'payment' THEN x.amount ELSE -x.amount END), 0)
+            FROM transactions x WHERE x.loan_id = d.loan_id) AS held
   FROM disputes d
   JOIN loans l ON l.id = d.loan_id
   JOIN tools t ON t.id = l.tool_id
@@ -47,63 +49,63 @@ function serialize(row, viewer) {
       deduction: row.deduction, violation: !!row.violation, penaltyPoints: row.penalty_points,
       note: row.admin_note, by: row.decided_by_name, at: row.decided_at,
     } : null,
-    heldDeposit: escrowBalance(row.loan_id),
+    heldDeposit: row.held,
     createdAt: row.created_at,
     viewerRole: viewer.role === 'admin' ? 'admin' : viewer.id === row.owner_id ? 'lender' : 'borrower',
     canAddStatement: isParty && row.status === 'open',
   };
 }
 
-const getRow = id => db.prepare(`${DISPUTE_SELECT} WHERE d.id = ?`).get(Number(id));
+const getRow = id => db.get(`${DISPUTE_SELECT} WHERE d.id = ?`, Number(id));
 
-function saveEvidence(disputeId, userId, images) {
+async function saveEvidence(disputeId, userId, images) {
   if (!Array.isArray(images)) return 0;
   if (images.length > MAX_EVIDENCE) fail(400, `Attach at most ${MAX_EVIDENCE} photos.`);
-  const paths = images.map(img => saveImage(img, 'evidence'));   // validate all before inserting
-  paths.forEach(p => db.prepare('INSERT INTO dispute_evidence (dispute_id, user_id, path) VALUES (?, ?, ?)').run(disputeId, userId, p));
+  const paths = await Promise.all(images.map(img => saveImage(img, 'evidence')));   // validate all before inserting
+  for (const p of paths) await db.run('INSERT INTO dispute_evidence (dispute_id, user_id, path) VALUES (?, ?, ?)', disputeId, userId, p);
   return paths.length;
 }
 
-const event = (disputeId, actorId, action, note = null) =>
-  db.prepare('INSERT INTO dispute_events (dispute_id, actor_id, action, note) VALUES (?, ?, ?, ?)').run(disputeId, actorId, action, note);
+const event = async (disputeId, actorId, action, note = null) =>
+  await db.run('INSERT INTO dispute_events (dispute_id, actor_id, action, note) VALUES (?, ?, ?, ?)', disputeId, actorId, action, note);
 
 /* ── Read ─────────────────────────────────────────── */
-router.get('/', requireAuth, (req, res) => {
+router.get('/', requireAuth, handle(async (req, res) => {
   const where = [];
   const params = [];
   if (req.user.role !== 'admin') { where.push('(l.borrower_id = ? OR l.owner_id = ?)'); params.push(req.user.id, req.user.id); }
   if (['open', 'resolved', 'dismissed', 'settled'].includes(req.query.status)) { where.push('d.status = ?'); params.push(req.query.status); }
-  const rows = db.prepare(`${DISPUTE_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY d.status = 'open' DESC, d.id DESC`).all(...params);
+  const rows = await db.all(`${DISPUTE_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY d.status = 'open' DESC, d.id DESC`, ...params);
   res.json({ disputes: rows.map(r => serialize(r, req.user)), types: TYPES });
-});
+}));
 
-router.get('/:id', requireAuth, (req, res) => {
-  const row = getRow(req.params.id);
+router.get('/:id', requireAuth, handle(async (req, res) => {
+  const row = await getRow(req.params.id);
   if (!row || (req.user.role !== 'admin' && ![row.borrower_id, row.owner_id].includes(req.user.id))) fail(404, 'Dispute not found.');
   const dispute = serialize(row, req.user);
   dispute.returnPhoto = imageUrl(row.return_photo);
   dispute.returnNote = row.return_note;
-  dispute.evidence = db.prepare(`SELECT e.path, e.created_at AS createdAt, u.full_name AS by FROM dispute_evidence e JOIN users u ON u.id = e.user_id
-                                 WHERE e.dispute_id = ? ORDER BY e.id`).all(row.id).map(e => ({ ...e, url: imageUrl(e.path), path: undefined }));
-  dispute.statements = db.prepare(`SELECT s.body, s.created_at AS createdAt, u.full_name AS by, s.user_id AS userId FROM dispute_statements s
-                                   JOIN users u ON u.id = s.user_id WHERE s.dispute_id = ? ORDER BY s.id`).all(row.id)
+  dispute.evidence = (await db.all(`SELECT e.path, e.created_at AS "createdAt", u.full_name AS "by" FROM dispute_evidence e JOIN users u ON u.id = e.user_id
+                                 WHERE e.dispute_id = ? ORDER BY e.id`, row.id)).map(e => ({ ...e, url: imageUrl(e.path), path: undefined }));
+  dispute.statements = (await db.all(`SELECT s.body, s.created_at AS "createdAt", u.full_name AS "by", s.user_id AS "userId" FROM dispute_statements s
+                                   JOIN users u ON u.id = s.user_id WHERE s.dispute_id = ? ORDER BY s.id`, row.id))
     .map(s => ({ ...s, side: s.userId === row.owner_id ? 'Lender' : s.userId === row.borrower_id ? 'Borrower' : 'Admin' }));
-  dispute.history = db.prepare(`SELECT e.action, e.note, e.created_at AS createdAt, u.full_name AS actor FROM dispute_events e
-                                LEFT JOIN users u ON u.id = e.actor_id WHERE e.dispute_id = ? ORDER BY e.id`).all(row.id);
+  dispute.history = await db.all(`SELECT e.action, e.note, e.created_at AS "createdAt", u.full_name AS actor FROM dispute_events e
+                                LEFT JOIN users u ON u.id = e.actor_id WHERE e.dispute_id = ? ORDER BY e.id`, row.id);
   dispute.penaltyRules = config.TRUST_PENALTY;
   res.json({ dispute });
-});
+}));
 
 /* ── Create (lender files a claim) ────────────────── */
 router.post('/', requireStudent, handle(async (req, res) => {
-  const loan = getLoanRow(req.body?.loanId);
+  const loan = await getLoanRow(req.body?.loanId);
   if (!loan || loan.owner_id !== req.user.id) fail(404, 'Booking not found.');
   const type = String(req.body?.type || '');
   const overdue = loan.status === 'active' && loan.end_date < today();
   const allowed = loan.status === 'return_pending' ? ['damage', 'lost'] : overdue ? ['not_returned', 'lost'] : [];
   if (!allowed.length) fail(409, 'You can file a claim after the item is returned, or when it is overdue.');
   if (!allowed.includes(type)) fail(400, 'Choose a valid claim type.', { type: 'Choose a valid claim type.' });
-  if (db.prepare("SELECT 1 FROM disputes WHERE loan_id = ? AND status = 'open'").get(loan.id)) fail(409, 'There is already an open dispute for this booking.');
+  if (await db.get("SELECT 1 FROM disputes WHERE loan_id = ? AND status = 'open'", loan.id)) fail(409, 'There is already an open dispute for this booking.');
 
   const description = cleanMultiline(req.body?.description, 1500);
   const claim = Math.round(Number(req.body?.claimAmount) * 100);
@@ -114,41 +116,40 @@ router.post('/', requireStudent, handle(async (req, res) => {
   if (type === 'damage' && !evidence.length) errors.evidence = 'Attach at least one photo of the damage.';
   if (Object.keys(errors).length) fail(400, 'Please fix the highlighted fields.', errors);
 
-  const disputeId = transaction(() => {
-    const id = Number(db.prepare('INSERT INTO disputes (loan_id, filed_by, against_id, type, description, claim_amount) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(loan.id, req.user.id, loan.borrower_id, type, description, claim).lastInsertRowid);
-    saveEvidence(id, req.user.id, evidence);
-    event(id, req.user.id, 'filed', `${TYPES[type]} · claim ${rm(claim)}`);
-    setLoan(loan.id, { status: 'disputed' });
-    logEvent(loan.id, req.user.id, 'disputed', TYPES[type]);
+  const disputeId = await transaction(async () => {
+    const id = await db.insert('INSERT INTO disputes (loan_id, filed_by, against_id, type, description, claim_amount) VALUES (?, ?, ?, ?, ?, ?)', loan.id, req.user.id, loan.borrower_id, type, description, claim);
+    await saveEvidence(id, req.user.id, evidence);
+    await event(id, req.user.id, 'filed', `${TYPES[type]} · claim ${rm(claim)}`);
+    await setLoan(loan.id, { status: 'disputed' });
+    await logEvent(loan.id, req.user.id, 'disputed', TYPES[type]);
     return id;
   });
-  notify(loan.borrower_id, 'A claim was filed against you', `${req.user.full_name} filed a "${TYPES[type]}" claim for ${loan.tool_name} (${rm(claim)}). Add your statement and evidence.`, 'disputes.html');
-  notifyAdmins('New dispute filed', `${req.user.full_name} filed a ${TYPES[type].toLowerCase()} claim on ${loan.tool_name} (borrowed by ${loan.borrower_name}).`, 'disputes.html');
+  await notify(loan.borrower_id, 'A claim was filed against you', `${req.user.full_name} filed a "${TYPES[type]}" claim for ${loan.tool_name} (${rm(claim)}). Add your statement and evidence.`, 'disputes.html');
+  await notifyAdmins('New dispute filed', `${req.user.full_name} filed a ${TYPES[type].toLowerCase()} claim on ${loan.tool_name} (borrowed by ${loan.borrower_name}).`, 'disputes.html');
   res.status(201).json({ message: 'Claim filed. The deposit stays in escrow until an admin decides.', id: disputeId });
 }));
 
 /* ── Statements & extra evidence from either party ── */
 router.post('/:id/statements', requireStudent, handle(async (req, res) => {
-  const row = getRow(req.params.id);
+  const row = await getRow(req.params.id);
   if (!row || ![row.borrower_id, row.owner_id].includes(req.user.id)) fail(404, 'Dispute not found.');
   if (row.status !== 'open') fail(409, 'This dispute is closed.');
   const body = cleanMultiline(req.body?.body, 1500);
   const evidence = Array.isArray(req.body?.evidence) ? req.body.evidence : [];
   if (body.length < 5 && !evidence.length) fail(400, 'Write a statement or attach a photo.', { statement: 'Write your statement.' });
-  transaction(() => {
-    if (body) db.prepare('INSERT INTO dispute_statements (dispute_id, user_id, body) VALUES (?, ?, ?)').run(row.id, req.user.id, body);
-    const n = saveEvidence(row.id, req.user.id, evidence);
-    event(row.id, req.user.id, 'statement', n ? `${n} photo${n === 1 ? '' : 's'} attached` : null);
+  await transaction(async () => {
+    if (body) await db.run('INSERT INTO dispute_statements (dispute_id, user_id, body) VALUES (?, ?, ?)', row.id, req.user.id, body);
+    const n = await saveEvidence(row.id, req.user.id, evidence);
+    await event(row.id, req.user.id, 'statement', n ? `${n} photo${n === 1 ? '' : 's'} attached` : null);
   });
   const other = req.user.id === row.owner_id ? row.borrower_id : row.owner_id;
-  notify(other, 'New statement in dispute', `${req.user.full_name} added a statement to the dispute about ${row.tool_name}.`, 'disputes.html');
+  await notify(other, 'New statement in dispute', `${req.user.full_name} added a statement to the dispute about ${row.tool_name}.`, 'disputes.html');
   res.json({ message: 'Statement added.' });
 }));
 
 /* ── Admin decisions ──────────────────────────────── */
-function readDeduction(body, row) {
-  const held = escrowBalance(row.loan_id);
+async function readDeduction(body, row) {
+  const held = await escrowBalance(row.loan_id);
   const deduction = Math.round(Number(body?.deduction) * 100);
   if (!Number.isFinite(deduction) || deduction < 0 || deduction > held) {
     fail(400, `Deduction must be between RM 0 and the held deposit (${rm(held)}).`, { deduction: `Max ${rm(held)}.` });
@@ -156,48 +157,47 @@ function readDeduction(body, row) {
   return deduction;
 }
 
-function decide(req, status, { deduction = 0, violation = false }) {
-  const row = getRow(req.params.id);
+async function decide(req, status, { deduction = 0, violation = false }) {
+  const row = await getRow(req.params.id);
   if (!row) fail(404, 'Dispute not found.');
   if (row.status !== 'open') fail(409, 'This dispute has already been decided.');
   const note = cleanText(req.body?.note, 500);
   if (note.length < 5) fail(400, 'Write a short explanation of the decision.', { note: 'Explain the decision.' });
   const penalty = violation ? config.TRUST_PENALTY[row.type] : 0;
 
-  transaction(() => {
-    db.prepare(`UPDATE disputes SET status = ?, deduction = ?, violation = ?, penalty_points = ?, admin_note = ?, decided_by = ?, decided_at = datetime('now') WHERE id = ?`)
-      .run(status, deduction, violation ? 1 : 0, penalty, note, req.user.id, row.id);
-    event(row.id, req.user.id, status, `${note} · deduction ${rm(deduction)}${penalty ? ` · −${penalty} Trust Points` : ''}`);
-    completeLoan(getLoanRow(row.loan_id), { deduction, actorId: req.user.id, viaDispute: true });
-    if (penalty) adjustTrust(row.borrower_id, -penalty, `Confirmed violation: ${TYPES[row.type].toLowerCase()} (${row.tool_name})`, 'dispute', row.id);
+  await transaction(async () => {
+    await db.run(`UPDATE disputes SET status = ?, deduction = ?, violation = ?, penalty_points = ?, admin_note = ?, decided_by = ?, decided_at = now_text() WHERE id = ?`, status, deduction, violation ? 1 : 0, penalty, note, req.user.id, row.id);
+    await event(row.id, req.user.id, status, `${note} · deduction ${rm(deduction)}${penalty ? ` · −${penalty} Trust Points` : ''}`);
+    await completeLoan(await getLoanRow(row.loan_id), { deduction, actorId: req.user.id, viaDispute: true });
+    if (penalty) await adjustTrust(row.borrower_id, -penalty, `Confirmed violation: ${TYPES[row.type].toLowerCase()} (${row.tool_name})`, 'dispute', row.id);
   });
 
   const refund = row.deposit - deduction;
   const label = { resolved: 'Dispute resolved', dismissed: 'Claim dismissed', settled: 'Dispute closed as settled' }[status];
-  notify(row.owner_id, label, `${row.tool_name}: ${rm(deduction)} of the deposit goes to you. Admin note: ${note}`, 'disputes.html');
-  notify(row.borrower_id, label, `${row.tool_name}: ${rm(deduction)} deducted, ${rm(Math.max(0, refund))} refunded to you.${penalty ? ` −${penalty} Trust Points.` : ''} Admin note: ${note}`, 'disputes.html');
+  await notify(row.owner_id, label, `${row.tool_name}: ${rm(deduction)} of the deposit goes to you. Admin note: ${note}`, 'disputes.html');
+  await notify(row.borrower_id, label, `${row.tool_name}: ${rm(deduction)} deducted, ${rm(Math.max(0, refund))} refunded to you.${penalty ? ` −${penalty} Trust Points.` : ''} Admin note: ${note}`, 'disputes.html');
   return { refund, penalty };
 }
 
-router.post('/:id/resolve', requireAdmin, (req, res) => {
-  const row = getRow(req.params.id);
+router.post('/:id/resolve', requireAdmin, handle(async (req, res) => {
+  const row = await getRow(req.params.id);
   if (!row) fail(404, 'Dispute not found.');
-  const deduction = readDeduction(req.body, row);
-  const { penalty } = decide(req, 'resolved', { deduction, violation: req.body?.violation === true });
+  const deduction = await readDeduction(req.body, row);
+  const { penalty } = await decide(req, 'resolved', { deduction, violation: req.body?.violation === true });
   res.json({ message: `Dispute resolved. ${rm(deduction)} paid to the lender from the deposit${penalty ? `, ${penalty} Trust Points deducted from the borrower` : ''}.` });
-});
+}));
 
-router.post('/:id/dismiss', requireAdmin, (req, res) => {
-  decide(req, 'dismissed', { deduction: 0 });
+router.post('/:id/dismiss', requireAdmin, handle(async (req, res) => {
+  await decide(req, 'dismissed', { deduction: 0 });
   res.json({ message: 'Claim dismissed. The full deposit has been refunded to the borrower.' });
-});
+}));
 
-router.post('/:id/settle', requireAdmin, (req, res) => {
-  const row = getRow(req.params.id);
+router.post('/:id/settle', requireAdmin, handle(async (req, res) => {
+  const row = await getRow(req.params.id);
   if (!row) fail(404, 'Dispute not found.');
-  const deduction = readDeduction(req.body, row);
-  decide(req, 'settled', { deduction });
+  const deduction = await readDeduction(req.body, row);
+  await decide(req, 'settled', { deduction });
   res.json({ message: `Closed as settled by both parties. ${rm(deduction)} paid to the lender; no Trust Point penalty.` });
-});
+}));
 
 module.exports = { router, TYPES };

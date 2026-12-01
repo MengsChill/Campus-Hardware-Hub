@@ -17,9 +17,9 @@ const base = `http://127.0.0.1:${PORT}`;
 let child;
 
 before(async () => {
-  const env = { ...process.env, NODE_ENV: 'production', DEMO_MODE: 'true', PORT: String(PORT),
+  const env = { ...process.env, NODE_ENV: 'production', DEMO_MODE: 'true', SEED_DEMO_DATA: 'true', PORT: String(PORT),
                 DATA_DIR: path.join(tmp, 'data'), UPLOAD_DIR: path.join(tmp, 'uploads') };
-  delete env.SMTP_HOST;
+  for (const key of ['SMTP_HOST', 'DATABASE_URL', 'SUPABASE_URL']) delete env[key];
   child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'server.js')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve, reject) => {
     child.stdout.on('data', chunk => { if (String(chunk).includes('running at')) resolve(); });
