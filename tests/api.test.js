@@ -264,3 +264,37 @@ test('the site address opens sign-in, or the dashboard when signed in', async ()
   const member = await fetch(base + '/', { redirect: 'manual', headers: { Cookie: cookie } });
   assert.equal(member.headers.get('location'), '/dashboard.html');
 });
+
+test('registration and profile updates enforce the field formats on the server', async () => {
+  const register = async body => {
+    const res = await fetch(base + '/api/auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json() };
+  };
+  const valid = {
+    role: 'student', fullName: 'Nur Aina binti Hassan', email: 'aina@student.tarc.edu.my', phone: '03-12345678',
+    whatsapp: '012-3456789', campusId: '24wmr54321', department: 'cs', password: 'Solder#Iron2026',
+  };
+
+  const badFields = await register({ ...valid, fullName: 'Aina99', email: 'aina@gmail.com', campusId: 'ABCD', whatsapp: '03-87654321', department: 'medicine' });
+  assert.equal(badFields.status, 400);
+  assert.deepEqual(Object.keys(badFields.data.fields).sort(), ['campusId', 'department', 'email', 'fullName', 'whatsapp']);
+
+  // WhatsApp left empty falls back to the phone number, which here is a landline.
+  const landlineOnly = await register({ ...valid, whatsapp: '' });
+  assert.equal(landlineOnly.status, 400);
+  assert.ok(landlineOnly.data.fields.whatsapp);
+
+  assert.equal((await register(valid)).status, 201, 'a correctly formatted student registers');
+  const stored = (await (await signIn('aina@student.tarc.edu.my', 'Solder#Iron2026'))('/api/me/profile')).data.user;
+  assert.equal(stored.campusId, '24WMR54321', 'IDs are stored in capitals');
+
+  const adminGmail = await register({ ...valid, role: 'admin', email: 'boss@gmail.com', campusId: 'T1234567', secretCode: 'CHH-ADMIN-2026' });
+  assert.equal(adminGmail.status, 400);
+  assert.ok(adminGmail.data.fields.email, 'admins need a staff email');
+
+  const profile = await borrower('/api/me/profile', { fullName: 'Ahmad Ridhwan', phone: '012-3456789', whatsapp: '03-12345678', department: 'electrical' }, 'PUT');
+  assert.equal(profile.status, 400);
+  assert.deepEqual(Object.keys(profile.data.fields), ['whatsapp']);
+});

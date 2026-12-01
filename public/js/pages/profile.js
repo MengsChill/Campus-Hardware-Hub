@@ -2,12 +2,7 @@
    My Profile (Module 1) – details, Trust Points, password, deactivate
    ============================================================ */
 
-const PROGRAMMES = {
-  civil: 'Civil Engineering', electrical: 'Electrical Engineering', mechanical: 'Mechanical Engineering',
-  computer: 'Computer Engineering', electronic: 'Electronics Engineering', cs: 'Computer Science',
-  it: 'Information Technology', se: 'Software Engineering', ds: 'Data Science', cyber: 'Cybersecurity',
-  id: 'Industrial Design', arch: 'Architecture',
-};
+const PROGRAMMES = FieldRules.PROGRAMMES;
 
 App.ready(async user => {
   const { esc } = App;
@@ -114,14 +109,33 @@ App.ready(async user => {
   const dept = f('#pDepartment');
   if (isStudent) dept.innerHTML = Object.entries(PROGRAMMES).map(([k, v]) => `<option value="${k}" ${k === profile.user.department ? 'selected' : ''}>${esc(v)}</option>`).join('');
   else { dept.innerHTML = '<option>Administration</option>'; dept.disabled = true; }
-  f('#sameAsPhone').addEventListener('click', () => { f('#pWhatsapp').value = f('#pPhone').value; });
+  // Same rules as the server (js/field-rules.js).
+  const PROFILE_CHECKS = {
+    pName:       () => FieldRules.fullName(f('#pName').value),
+    pPhone:      () => FieldRules.phone(f('#pPhone').value),
+    pWhatsapp:   () => FieldRules.whatsapp(f('#pWhatsapp').value),
+    pDepartment: () => FieldRules.department(dept.value, user.role),
+  };
+  const checkField = id => {
+    const message = PROFILE_CHECKS[id]();
+    if (message) setError(id, message); else clearError(id, false);
+    return !message;
+  };
+  Object.keys(PROFILE_CHECKS).forEach(id => {
+    const input = f('#' + id);
+    input.addEventListener('blur', () => checkField(id));
+    input.addEventListener('input', () => { if (input.classList.contains('invalid')) checkField(id); });
+  });
+  f('#sameAsPhone').addEventListener('click', () => { f('#pWhatsapp').value = f('#pPhone').value; checkField('pWhatsapp'); });
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
     App.clearFieldErrors(form);
+    const invalid = Object.keys(PROFILE_CHECKS).filter(id => !checkField(id));
+    if (invalid.length) { f('#' + invalid[0]).focus(); return; }
     await App.withLoading(form.querySelector('[type=submit]'), async () => {
       try {
-        const res = await App.api('/api/me/profile', { fullName: f('#pName').value.trim(), phone: f('#pPhone').value.trim(), whatsapp: f('#pWhatsapp').value.trim(), department: dept.value }, 'PUT');
+        const res = await App.api('/api/me/profile', { fullName: FieldRules.cleanName(f('#pName').value), phone: f('#pPhone').value.trim(), whatsapp: f('#pWhatsapp').value.trim(), department: dept.value }, 'PUT');
         App.updateUser(res.user);
         profile.user = res.user;
         renderCard();

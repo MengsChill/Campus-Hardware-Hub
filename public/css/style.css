@@ -943,4 +943,4 @@ input, select, textarea { font-family: var(--font); }
 /* Shared with the register page (which does not load app.css) */
 .field-hint { display: block; margin-top: 4px; font-size: 11.5px; color: var(--gray-500); line-height: 1.45; }
 .link-btn.inline { display: inline; margin: 0 0 0 8px; font-size: 11.5px; font-weight: 600; color: var(--blue-primary); }
-.admin-code { background: #F5F3FF; border: 1px solid #DDD6FE; border-radius: var(--radius-sm); padding: 14px; margin-bottom: 18px; }
+.admin-code { margin-bottom: 18px; }

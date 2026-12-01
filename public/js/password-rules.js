@@ -6,7 +6,11 @@
 
 (function (root) {
   const MIN_LENGTH = 10;
-  const MAX_LENGTH = 128;
+  const MAX_LENGTH = 64;
+  // bcrypt only uses the first 72 bytes of a password, so anything longer would be
+  // silently ignored. Accented letters and emoji take 2–4 bytes each.
+  const MAX_BYTES = 72;
+  const byteLength = text => new TextEncoder().encode(text).length;
 
   // Small list of the most common leaked passwords (lowercase).
   const COMMON_PASSWORDS = [
@@ -41,7 +45,7 @@
     const core = lower.replace(/[^a-z]+$/, '');
 
     return {
-      length:   pw.length >= MIN_LENGTH && pw.length <= MAX_LENGTH,
+      length:   pw.length >= MIN_LENGTH && pw.length <= MAX_LENGTH && byteLength(pw) <= MAX_BYTES,
       upper:    /[A-Z]/.test(pw),
       lower:    /[a-z]/.test(pw),
       number:   /[0-9]/.test(pw),

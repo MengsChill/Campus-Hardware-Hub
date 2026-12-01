@@ -11,7 +11,7 @@ const {
   config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, cleanText, today, addDays, fail, handle, publicUser, ratingSummary, imageUrl,
   requireAuth, saveImage, deleteImage,
 } = require('../helpers');
-const { isValidMalaysianPhone, NAME_REGEX, DEPARTMENTS } = require('./auth');
+const FieldRules = require('../../public/js/field-rules.js');
 const { serializeTool, TOOL_SELECT } = require('./tools');
 const { serializeLoans, LOAN_SELECT, borrowerBlockReason } = require('./loans');
 const reviews = require('./reviews');
@@ -44,15 +44,18 @@ router.get('/profile', requireAuth, handle(async (req, res) => {
 
 /* ── Update ───────────────────────────────────────── */
 router.put('/profile', requireAuth, handle(async (req, res) => {
-  const fullName   = cleanText(req.body?.fullName, 80);
-  const phone      = cleanText(req.body?.phone, 20);
-  const whatsapp   = cleanText(req.body?.whatsapp, 20);
+  const fullName   = FieldRules.cleanName(req.body?.fullName);
+  const phone      = String(req.body?.phone ?? '').trim();
+  const whatsapp   = String(req.body?.whatsapp ?? '').trim();
   const department = String(req.body?.department || '');
   const errors = {};
-  if (fullName.length < 3 || !NAME_REGEX.test(fullName)) errors.fullName = 'Enter your full name (3–80 letters).';
-  if (!isValidMalaysianPhone(phone)) errors.phone = 'Enter a valid Malaysian phone number.';
-  if (!isValidMalaysianPhone(whatsapp)) errors.whatsapp = 'Enter a valid WhatsApp number.';
-  if (req.user.role === 'student' && !DEPARTMENTS.includes(department)) errors.department = 'Select a valid programme.';
+  const checks = {
+    fullName:   FieldRules.fullName(fullName),
+    phone:      FieldRules.phone(phone),
+    whatsapp:   FieldRules.whatsapp(whatsapp),
+    department: FieldRules.department(department, req.user.role),
+  };
+  for (const [field, message] of Object.entries(checks)) if (message) errors[field] = message;
   if (Object.keys(errors).length) fail(400, 'Please fix the highlighted fields.', errors);
 
   await db.run('UPDATE users SET full_name = ?, phone = ?, whatsapp = ?, department = ? WHERE id = ?', fullName, phone, whatsapp, req.user.role === 'student' ? department : req.user.department, req.user.id);

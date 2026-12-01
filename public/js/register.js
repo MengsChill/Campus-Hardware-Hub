@@ -5,7 +5,6 @@
 let currentRole = 'student';
 
 const STUDENT = {
-  domain: '@student.tarc.edu.my',
   deptOptions: `
     <option value="" disabled selected>Select your programme</option>
     <optgroup label="School of Engineering">
@@ -39,64 +38,27 @@ function switchRole(btn) {
   document.getElementById('adminCodeBox').hidden = !isAdmin;
   document.getElementById('departmentGroup').hidden = isAdmin;
   document.getElementById('emailLabel').textContent = isAdmin ? 'Work email' : 'University email';
-  document.getElementById('email').placeholder = isAdmin ? 'name@admin.com' : 'yourname' + STUDENT.domain;
+  document.getElementById('email').placeholder = isAdmin ? 'name' + FieldRules.STAFF_DOMAINS[0] : 'yourname' + FieldRules.STUDENT_DOMAIN;
   document.getElementById('campusIdLabel').textContent = isAdmin ? 'Staff ID' : 'Student ID';
   document.getElementById('campusId').placeholder = isAdmin ? 'e.g. T98765432' : 'e.g. 21WMR12345';
   document.getElementById('fullName').placeholder = isAdmin ? 'Your full name' : 'As shown on your student card';
   document.getElementById('registerSubtitle').textContent = isAdmin
-    ? 'Admin accounts need the secret code from the system administrator'
+    ? 'Admin accounts need the admin code from the system administrator'
     : 'Register with your university email to rent and lend hardware';
-  ['email', 'department', 'secretCode'].forEach(id => clearError(id, false));
+  ['email', 'campusId', 'department', 'secretCode'].forEach(id => clearError(id, false));
   if (isAdmin) document.getElementById('secretCode').focus();
 }
 
-function isValidMalaysianPhone(value) {
-  const compact = value.trim().replace(/[\s().-]/g, '');
-  if (!/^\+?\d+$/.test(compact)) return false;
-
-  let national = compact;
-  if (compact.startsWith('+60')) national = '0' + compact.slice(3);
-  else if (compact.startsWith('60')) national = '0' + compact.slice(2);
-
-  const mobile = /^01(?:[15]\d{8}|[02-46-9]\d{7})$/.test(national);
-  const landline = /^0[3-9]\d{7,8}$/.test(national);
-  return mobile || landline;
-}
-
 /* ── Field Validation ─────────────────────────────── */
+// Shared with the server (js/field-rules.js), so both sides apply the same rules.
 const getValue = id => document.getElementById(id).value;
 
 const VALIDATORS = {
-  fullName() {
-    const v = getValue('fullName').trim();
-    if (!v) return 'Please enter your full name.';
-    if (v.length < 3) return 'Full name must be at least 3 characters.';
-    if (!/^[\p{L}][\p{L} .'@/-]*$/u.test(v)) return 'Full name can only contain letters, spaces and . \' - / @';
-    return '';
-  },
-  email() {
-    const v = getValue('email').trim().toLowerCase();
-    if (!v) return 'Please enter your email.';
-    if (!EMAIL_REGEX.test(v)) return 'Please enter a valid email address.';
-    if (currentRole === 'student' && !v.endsWith(STUDENT.domain)) return `Students must use their university email (${STUDENT.domain}).`;
-    return '';
-  },
-  phone() {
-    const v = getValue('phone');
-    if (!v.trim()) return 'Please enter your phone number.';
-    if (!isValidMalaysianPhone(v)) return 'Enter a valid Malaysian number, e.g. 011-12345678.';
-    return '';
-  },
-  campusId() {
-    const v = getValue('campusId').trim();
-    if (!v) return `Please enter your ${currentRole === 'admin' ? 'Staff ID' : 'Student ID'}.`;
-    if (!/^[A-Za-z0-9]{4,15}$/.test(v)) return 'ID must be 4–15 letters or numbers, no spaces.';
-    return '';
-  },
-  department() {
-    if (currentRole === 'admin') return '';
-    return getValue('department') ? '' : 'Please select your programme.';
-  },
+  fullName:   () => FieldRules.fullName(getValue('fullName')),
+  email:      () => FieldRules.email(getValue('email'), currentRole),
+  phone:      () => FieldRules.phone(getValue('phone')),
+  campusId:   () => FieldRules.campusId(getValue('campusId'), currentRole),
+  department: () => FieldRules.department(getValue('department'), currentRole),
   newPassword() {
     const v = getValue('newPassword');
     if (!v) return 'Please create a password.';
@@ -105,12 +67,16 @@ const VALIDATORS = {
   },
   whatsapp() {
     const v = getValue('whatsapp');
-    if (!v.trim()) return '';                       // optional – defaults to the phone number
-    return isValidMalaysianPhone(v) ? '' : 'Enter a valid WhatsApp number, e.g. 011-12345678.';
+    if (v.trim()) return FieldRules.whatsapp(v);
+    // Optional: left empty, the phone number is used, so that must be a mobile number.
+    if (!getValue('phone').trim() || FieldRules.phone(getValue('phone'))) return '';
+    return FieldRules.whatsapp(getValue('phone'))
+      ? 'Your phone number is a landline, so enter a mobile number for WhatsApp.'
+      : '';
   },
   secretCode() {
     if (currentRole !== 'admin') return '';
-    return getValue('secretCode').trim() ? '' : 'Enter the admin secret code.';
+    return getValue('secretCode').trim() ? '' : 'Enter the admin code.';
   },
   confirmPassword() {
     const v = getValue('confirmPassword');
@@ -156,10 +122,10 @@ async function handleRegister(e) {
       role:       currentRole,
       secretCode: currentRole === 'admin' ? getValue('secretCode').trim() : undefined,
       whatsapp:   getValue('whatsapp').trim(),
-      fullName:   getValue('fullName').trim(),
-      email:      getValue('email').trim().toLowerCase(),
+      fullName:   FieldRules.cleanName(getValue('fullName')),
+      email:      FieldRules.normalizeEmail(getValue('email')),
       phone:      getValue('phone').trim(),
-      campusId:   getValue('campusId').trim(),
+      campusId:   FieldRules.normalizeId(getValue('campusId')),
       department: getValue('department'),
       password:   getValue('newPassword'),
     });
@@ -210,6 +176,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Name/email feed the "doesn't contain personal info" password rule.
   ['fullName', 'email'].forEach(id => document.getElementById(id).addEventListener('input', refreshPassword));
+
+  // Student/Staff IDs are stored in capitals; show them that way as people type.
+  document.getElementById('campusId').addEventListener('input', e => {
+    const pos = e.target.selectionStart;
+    e.target.value = e.target.value.toUpperCase();
+    e.target.setSelectionRange(pos, pos);
+  });
+  // WhatsApp falls back to the phone number, so re-check it when the phone changes.
+  document.getElementById('phone').addEventListener('input', () => {
+    if (document.getElementById('whatsapp').classList.contains('invalid')) validateField('whatsapp');
+  });
 
   document.getElementById('newPassword').addEventListener('input', () => {
     if (getValue('confirmPassword')) validateField('confirmPassword');

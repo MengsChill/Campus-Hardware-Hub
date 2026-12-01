@@ -928,7 +928,7 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 .danger-zone { border-color: #FECACA; }
 
 /* Register: admin secret code */
-.admin-code { background: #F5F3FF; border: 1px solid #DDD6FE; border-radius: var(--radius-sm); padding: 14px; margin-bottom: 18px; }
+.admin-code { margin-bottom: 18px; }
 
 @media (max-width: 900px) {
   .checkout-grid { grid-template-columns: 1fr; }
