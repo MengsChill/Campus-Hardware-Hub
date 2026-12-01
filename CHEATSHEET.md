@@ -14,7 +14,7 @@ npm test         # run the API tests on a temporary database
 ```
 MINI_PROJECT/
 ├── server.js            ← START HERE: the Express app (entry point)
-├── server/              ← BACK END (Node.js + SQLite)
+├── server/              ← BACK END (Node.js + PostgreSQL/Supabase)
 │   ├── config.js
 │   ├── db.js
 │   ├── helpers.js
@@ -28,7 +28,7 @@ MINI_PROJECT/
 │       ├── *.js         ← shared scripts used by many pages
 │       └── pages/       ← one script per page
 ├── tests/               ← automated tests (npm test)
-├── data/                ← SQLite database (auto-created, not in git)
+├── data/                ← local database for development (auto-created, not in git)
 ├── uploads/             ← uploaded photos (auto-created, not in git)
 ├── package.json         ← dependencies + npm scripts
 ├── render.yaml          ← deployment settings for Render
@@ -39,7 +39,7 @@ MINI_PROJECT/
 
 **How a page works:** browser opens `public/xxx.html` → loads `css/*.css` →
 loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
-`/api/...` → handled by `server/routes/*.js` → reads/writes `data/campus.db`.
+`/api/...` → handled by `server/routes/*.js` → reads/writes the Supabase database (or the local one in `data/`).
 
 ---
 
@@ -51,7 +51,8 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | `package.json` | Project name, dependencies (express, bcryptjs, cookie-parser, nodemailer) and the `dev` / `start` / `test` scripts |
 | `package-lock.json` | Exact installed dependency versions (auto-generated – don't edit) |
 | `render.yaml` | Render deployment config (free plan, demo mode, environment variables) |
-| `.gitignore` | Keeps `node_modules/`, `data/`, `uploads/` out of git |
+| `.gitignore` | Keeps `node_modules/`, `data/`, `uploads/`, `.env` out of git |
+| `.env.example` | Template for `.env`: Supabase connection details for running on your laptop |
 | `README.md` | Full project description, demo accounts, the six modules, booking flow |
 
 ## Back end – `server/`
@@ -59,7 +60,8 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 | File | Function |
 |------|----------|
 | `server/config.js` | **All business rules in one place**: Trust Points, limits, time windows, admin secret code, demo mode. Change numbers here, not in the code |
-| `server/db.js` | Creates the SQLite database, defines every table, and inserts the demo accounts on first run (no hardware – see `ADDING-HARDWARE.md`) |
+| `server/db.js` | Connects to Supabase (PostgreSQL), creates every table if missing, and provides `db.get / all / run / insert / transaction`. Demo accounts only with `SEED_DEMO_DATA=true` |
+| `server/storage.js` | Saves, serves and deletes photos in Supabase Storage (or the local `uploads/` folder) |
 | `server/helpers.js` | Shared tools: sessions & login guards, notifications, Trust Points changes, escrow money ledger, image upload/verify, date helpers, error responses |
 | `server/mailer.js` | Sends password-reset emails via SMTP (does nothing if `SMTP_HOST` isn't set) |
 
@@ -132,7 +134,7 @@ loads `js/auth.js` → `js/app.js` → `js/pages/xxx.js` → that script calls
 
 | Folder | Function |
 |--------|----------|
-| `data/` | `campus.db` SQLite database. Delete it to reset to fresh demo data |
+| `data/` | Local development database (`data/pglite`). Delete it to start again from empty |
 | `uploads/` | Photos uploaded by users (avatars, listings, evidence) |
 | `node_modules/` | Installed packages (`npm install`) |
 

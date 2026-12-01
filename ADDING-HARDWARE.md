@@ -1,6 +1,6 @@
 # Adding Hardware – Step-by-Step Guide
 
-The system starts with **no hardware listed**. Only the demo accounts are created.
+The system starts with **no hardware listed** and no accounts. Register yourself first.
 This guide shows how to add items yourself, in two ways:
 
 | Method | Best for | Photos? | Checks the rules? |
@@ -8,25 +8,16 @@ This guide shows how to add items yourself, in two ways:
 | **A. Through the website** (recommended) | Normal use, demos, your presentation | Yes, up to 5 | Yes, the server validates every field |
 | **B. Straight into the database (SQL)** | Quickly filling the catalog with test data | No | No, you must follow the rules yourself |
 
-> **Start from an empty catalog.** Demo data is only created when the database is new.
-> If you ran the project before this change, your `data/campus.db` still has the old items.
-> Stop the server, delete the `data/` and `uploads/` folders, then run `npm run dev` again.
+> **Where the data lives.** The live site stores everything in Supabase. Items you add on the
+> website at the Render link stay there permanently and everyone sees them.
 
 ---
 
 ## Method A – Add hardware through the website
 
-1. Start the server:
-   ```bash
-   npm run dev
-   ```
-2. Open <http://localhost:3000/login.html> and sign in as a **student**. Admins can't list
-   hardware; they only moderate it. You can use a demo account:
-
-   | Email | Password |
-   |-------|----------|
-   | `sara@student.tarc.edu.my`  | `Lend#Gadget26`  |
-   | `ahmad@student.tarc.edu.my` | `Borrow#Tools26` |
+1. Open the site (the Render link, or <http://localhost:3000> after `npm run dev`).
+2. Sign in with a **student** account (register one with your university email if needed).
+   Admins can't list hardware; they only moderate it.
 
 3. In the sidebar, click **My Listings**, then **Add a listing**.
 4. Fill in the form:
@@ -56,23 +47,10 @@ inserts one row into the `tools` table and one row per photo into `tool_photos`.
 
 ## Method B – Insert hardware directly with SQL
 
-macOS already includes the `sqlite3` command. On Windows, download the "command-line tools"
-from <https://sqlite.org/download.html>.
+### Step 1 – Open the SQL editor
 
-### Step 1 – Open the database
-
-Stop the server first (`Ctrl + C`), then from the project folder:
-
-```bash
-sqlite3 data/campus.db
-```
-
-Then turn on the safety check that stops you adding an item for a user who doesn't exist
-(the `sqlite3` tool leaves it off by default):
-
-```sql
-PRAGMA foreign_keys = ON;
-```
+Sign in to Supabase, open the project, and click **SQL Editor** in the left menu.
+Paste each query below and click **Run**. Nothing needs to be stopped first.
 
 ### Step 2 – Find the owner's user id
 
@@ -93,7 +71,7 @@ VALUES (
   'Arduino Uno Starter Kit',           -- name
   'computing',                         -- category   (see the table below)
   'Arduino Uno R3 with breadboard, jumper wires, LEDs and sensors.',
-  'ATmega328P, 14 digital I/O' || char(10) || 'USB cable included',  -- specs: char(10) = new line
+  'ATmega328P, 14 digital I/O' || chr(10) || 'USB cable included',   -- specs: chr(10) = new line
   'good',                              -- condition  (see the table below)
   'Block D, Library foyer',            -- pick-up location
   14,                                  -- max_days   (1–14)
@@ -115,14 +93,13 @@ INSERT INTO tools (owner_id, name, category, description, condition, location, m
   (2, 'Raspberry Pi 4 (4GB)',     'computing',  'Case, 32GB microSD card and USB-C power supply.',  'good', 'Block A, Engineering Lab 2', 14, 600, 12000);
 ```
 
-### Step 5 – Check it worked, then quit
+### Step 5 – Check it worked
 
 ```sql
 SELECT id, name, owner_id, daily_rate / 100.0 AS rm_per_day, status FROM tools;
-.quit
 ```
 
-Start the server again (`npm run dev`) and open **Browse Hardware**. The items are there.
+Refresh **Browse Hardware** on the website. The items are there.
 Photos can be added later: sign in as the owner, open **My Listings**, then **Edit**.
 
 ### Allowed values
@@ -164,6 +141,5 @@ DELETE FROM tools WHERE id = 1;
 | "Add a listing" button is missing | You're signed in as an admin. Sign in as a student |
 | Item doesn't show in Browse Hardware | Check `status` is `available`, and that you're not filtering by category or price |
 | Price shows as RM 0.04 | You entered RM instead of sen in SQL. Multiply by 100 |
-| `FOREIGN KEY constraint failed` | The `owner_id` doesn't exist. Run the query in step 2 again (this check only works after `PRAGMA foreign_keys = ON;`) |
-| `database is locked` | The server is still running. Stop it with `Ctrl + C` |
-| Want to start over | Stop the server, delete `data/` and `uploads/`, run `npm run dev` |
+| `violates foreign key constraint` | The `owner_id` doesn't exist. Run the query in step 2 again |
+| Want to start over (local database only) | Stop the server, delete `data/` and `uploads/`, run `npm run dev` |
