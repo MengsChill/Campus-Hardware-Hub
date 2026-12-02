@@ -169,13 +169,8 @@
               <input type="password" id="resetPassword" autocomplete="new-password" placeholder="Create a new password" />
               <button type="button" class="toggle-pw" onclick="togglePassword('resetPassword', this)" aria-label="Show password">Show</button>
             </div>
-            <div class="strength-bar-wrap" id="resetStrengthWrap" hidden>
-              <div class="strength-bar"><div class="strength-fill" id="resetStrengthFill"></div></div>
-              <span class="strength-label" id="resetStrengthLabel"></span>
-            </div>
             <span class="error-msg" id="resetPasswordErr" aria-live="polite"></span>
           </div>
-          <ul class="pw-requirements compact" id="resetRequirements"></ul>
           <div class="form-group">
             <label for="resetConfirm">Confirm new password</label>
             <div class="input-wrapper">

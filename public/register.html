@@ -136,12 +136,8 @@
               <div class="form-group">
                 <label for="newPassword">Password</label>
                 <div class="input-wrapper">
-                  <input type="password" id="newPassword" placeholder="Create a password" autocomplete="new-password" maxlength="64" aria-describedby="pwRequirements" required />
+                  <input type="password" id="newPassword" placeholder="Create a password" autocomplete="new-password" maxlength="64" aria-describedby="newPasswordErr" required />
                   <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password">Show</button>
-                </div>
-                <div class="strength-bar-wrap" id="strengthWrap" hidden>
-                  <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
-                  <span class="strength-label" id="strengthLabel"></span>
                 </div>
                 <span class="caps-warning" data-for="newPassword" hidden>Caps Lock is on</span>
                 <span class="error-msg" id="newPasswordErr" aria-live="polite"></span>
@@ -156,18 +152,7 @@
                 <span class="error-msg" id="confirmPasswordErr" aria-live="polite"></span>
               </div>
             </div>
-
-            <!-- Password Requirements Checklist (filled by auth.js) -->
-            <ul class="pw-requirements two-col" id="pwRequirements" aria-label="Password requirements"></ul>
           </fieldset>
-
-          <!-- Terms -->
-          <label class="checkbox-label terms-label">
-            <input type="checkbox" id="agreeTerms" />
-            <span class="checkmark"></span>
-            <span>I agree to the <a href="#" onclick="return false;">Terms of Use</a> and <a href="#" onclick="return false;">Privacy Policy</a></span>
-          </label>
-          <span class="error-msg" id="agreeTermsErr" aria-live="polite"></span>
 
           <button type="submit" class="btn-primary btn-full" id="registerBtn">
             <span class="btn-text">Create Account</span>
