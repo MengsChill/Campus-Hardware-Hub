@@ -26,7 +26,7 @@ const PROGRAMMES = {
   civil: 'Civil Engineering', electrical: 'Electrical Engineering', mechanical: 'Mechanical Engineering',
   computer: 'Computer Engineering', electronic: 'Electronics Engineering', cs: 'Computer Science',
   it: 'Information Technology', se: 'Software Engineering', ds: 'Data Science', cyber: 'Cybersecurity',
-  id: 'Industrial Design', arch: 'Architecture',
+  id: 'Industrial Design', arch: 'Architecture', others: 'Others',
 };
 
 // Booking status groups

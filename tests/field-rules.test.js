@@ -40,7 +40,7 @@ test('phone accepts Malaysian mobile or landline; WhatsApp only mobile', () => {
 });
 
 test('programme must be one of the list for students; admins have none', () => {
-  ok(R.department, ['cs', 'civil'], 'student');
+  ok(R.department, ['cs', 'civil', 'others'], 'student');
   bad(R.department, ['', 'admin', 'medicine'], 'student');
   assert.equal(R.department('', 'admin'), '');
 });

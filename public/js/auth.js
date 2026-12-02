@@ -82,72 +82,25 @@ function showAlert(id, message, type = 'error') {
   box.hidden = false;
 }
 
-/* ── Password feedback (strength bar + checklist) ─── */
-const PASSWORD_REQUIREMENTS = [
-  ['length',   '10–64 characters'],
-  ['upper',    'One uppercase letter (A–Z)'],
-  ['lower',    'One lowercase letter (a–z)'],
-  ['number',   'One number (0–9)'],
-  ['special',  'One special character (!@#$…)'],
-  ['personal', 'Does not contain your name or email'],
-  ['common',   'Not a commonly used password'],
-];
-
-function renderRequirementList(listEl) {
-  listEl.innerHTML = PASSWORD_REQUIREMENTS.map(([key, text]) => `
-    <li class="req-item" data-req="${key}">
-      <span class="req-icon"></span>
-      <span>${text}</span>
-    </li>`).join('');
+/* ── Password feedback (unmet rules shown in red under the box) ─── */
+/** Every unmet password rule, one per line, or '' when the password is fine. */
+function passwordErrors(password, context) {
+  return PasswordRules.validate(password, context).errors.join('\n');
 }
 
 /**
- * Wire live password feedback to an input.
- * @param {object} els  - { input, list, wrap, fill, label }
+ * Show the unmet password rules under the input while the user types.
+ * @param {HTMLInputElement} input
  * @param {Function} getContext - returns { email, fullName } for personal-info checks
  */
-function bindPasswordFeedback(els, getContext) {
-  if (!els.input || !els.list) return;
-  renderRequirementList(els.list);
-
+function bindPasswordFeedback(input, getContext) {
+  if (!input) return () => {};
   const update = () => {
-    const value  = els.input.value;
-    const checks = PasswordRules.getChecks(value, getContext());
-    const typing = value.length > 0;
-
-    els.list.querySelectorAll('.req-item').forEach(item => {
-      const met  = checks[item.dataset.req];
-      item.classList.toggle('met', typing && met);
-      item.classList.toggle('unmet', typing && !met);
-      item.querySelector('.req-icon').textContent = !typing ? '' : met ? '\u2713' : '\u2717';
-    });
-
-    if (!els.wrap) return;
-    els.wrap.hidden = !typing;
-    if (!typing) return;
-
-    const met = Object.values(checks).filter(Boolean).length;
-    const all = met === PASSWORD_REQUIREMENTS.length;
-    const level = all && value.length >= 14 ? 4
-                : all ? 3
-                : met >= 5 ? 2
-                : met >= 3 ? 1 : 0;
-    const levels = [
-      { pct: '20%',  color: '#EF4444', text: 'Very weak' },
-      { pct: '40%',  color: '#F97316', text: 'Weak' },
-      { pct: '60%',  color: '#F59E0B', text: 'Fair' },
-      { pct: '80%',  color: '#1976D2', text: 'Strong' },
-      { pct: '100%', color: '#16A34A', text: 'Very strong' },
-    ];
-    const lvl = levels[level];
-    els.fill.style.width      = lvl.pct;
-    els.fill.style.background = lvl.color;
-    els.label.textContent     = lvl.text;
-    els.label.style.color     = lvl.color;
+    if (!input.value) { clearError(input.id, false); return; }
+    const errors = passwordErrors(input.value, getContext());
+    if (errors) setError(input.id, errors); else clearError(input.id);
   };
-
-  els.input.addEventListener('input', update);
-  update();
+  input.addEventListener('input', update);
   return update;
 }
 
@@ -334,8 +287,8 @@ async function submitNewPassword(e) {
   if (!/^\d{6}$/.test(code)) { setError('resetCode', 'Enter the 6-digit code.'); valid = false; }
   else clearError('resetCode', false);
 
-  const result = PasswordRules.validate(password, { email: resetEmailValue });
-  if (!result.valid) { setError('resetPassword', result.errors[0]); valid = false; }
+  const pwErrors = password ? passwordErrors(password, { email: resetEmailValue }) : 'Please create a new password.';
+  if (pwErrors) { setError('resetPassword', pwErrors); valid = false; }
   else clearError('resetPassword');
 
   if (!confirm) { setError('resetConfirm', 'Please confirm your new password.'); valid = false; }
@@ -397,13 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Reset modal password feedback
-  bindPasswordFeedback({
-    input: document.getElementById('resetPassword'),
-    list:  document.getElementById('resetRequirements'),
-    wrap:  document.getElementById('resetStrengthWrap'),
-    fill:  document.getElementById('resetStrengthFill'),
-    label: document.getElementById('resetStrengthLabel'),
-  }, () => ({ email: resetEmailValue }));
+  bindPasswordFeedback(document.getElementById('resetPassword'), () => ({ email: resetEmailValue }));
 
   const resetCode = document.getElementById('resetCode');
   resetCode?.addEventListener('input', () => {

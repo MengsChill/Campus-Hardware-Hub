@@ -292,6 +292,7 @@ input, select, textarea { font-family: var(--font); }
   color: var(--danger);
   margin-top: 5px;
   min-height: 16px;
+  white-space: pre-line;   /* password errors list one unmet rule per line */
   transition: var(--transition);
 }
 
@@ -502,100 +503,6 @@ input, select, textarea { font-family: var(--font); }
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-
-/* ── Password Strength ────────────────────────────────── */
-.strength-bar-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-}
-.strength-bar {
-  flex: 1;
-  height: 4px;
-  background: var(--gray-200);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.strength-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.3s, background 0.3s;
-  width: 0;
-}
-.strength-label {
-  font-size: 11px;
-  font-weight: 700;
-  min-width: 48px;
-}
-
-/* ── Password Requirements ────────────────────────────── */
-.pw-requirements {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: -4px 0 16px;
-  padding: 12px 14px;
-  background: var(--gray-50);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--gray-200);
-}
-.req-item {
-  font-size: 12px;
-  color: var(--gray-500);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: all 0.2s ease;
-  font-weight: 500;
-}
-.req-icon {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--gray-400);
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid var(--gray-300);
-  background: var(--white);
-  flex-shrink: 0;
-  transition: all 0.2s ease;
-}
-
-/* Met state: Green tick box */
-.req-item.met {
-  color: var(--success);
-  font-weight: 600;
-}
-.req-item.met .req-icon {
-  color: var(--success);
-  border-color: var(--success);
-  background: #E8F5E9;
-}
-
-/* Unmet state: Red tick box */
-.req-item.unmet {
-  color: var(--danger);
-  font-weight: 500;
-}
-.req-item.unmet .req-icon {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: #FFEBEE;
-}
-
-/* ── Terms Label ──────────────────────────────────────── */
-.terms-label {
-  margin-bottom: 2px;
-  font-size: 13px;
-  color: var(--gray-500);
-}
-.terms-label a { color: var(--blue-primary); font-weight: 600; }
-.terms-label a:hover { text-decoration: underline; }
 
 /* ── Modal ────────────────────────────────────────────── */
 .modal-overlay {
@@ -875,19 +782,6 @@ input, select, textarea { font-family: var(--font); }
 .demo-account-btn small { font-size: 11px; font-weight: 500; color: var(--gray-500); }
 .demo-account-btn:hover, .demo-account-btn:focus-visible { border-color: var(--blue-primary); background: var(--blue-pale); outline: none; }
 
-/* ── Auth: Password Checklist Layouts ─────────────── */
-.pw-requirements.two-col {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 16px;
-  margin: 2px 0 18px;
-}
-.pw-requirements.compact {
-  gap: 6px;
-  margin: -6px 0 16px;
-  text-align: left;
-}
-
 /* ── Auth: Reset Password Modal ───────────────────── */
 .reset-step { display: none; }
 .reset-step.active { display: block; animation: fadeIn 0.25s ease both; }
@@ -932,9 +826,7 @@ input, select, textarea { font-family: var(--font); }
   .auth-left { flex-basis: 360px; padding: 48px 36px; }
 }
 @media (max-width: 560px) {
-  .auth-card--wide .form-row-2col,
-  .pw-requirements.two-col { grid-template-columns: 1fr; gap: 0 12px; }
-  .pw-requirements.two-col { gap: 8px; }
+  .auth-card--wide .form-row-2col { grid-template-columns: 1fr; gap: 0 12px; }
 }
 @media (max-width: 700px) {
   .auth-card { margin-top: 0; }

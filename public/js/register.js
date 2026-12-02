@@ -24,7 +24,8 @@ const STUDENT = {
     <optgroup label="School of Design">
       <option value="id">Industrial Design</option>
       <option value="arch">Architecture</option>
-    </optgroup>`,
+    </optgroup>
+    <option value="others">Others</option>`,
 };
 
 /* ── Account type ─────────────────────────────────── */
@@ -62,8 +63,7 @@ const VALIDATORS = {
   newPassword() {
     const v = getValue('newPassword');
     if (!v) return 'Please create a password.';
-    const result = PasswordRules.validate(v, passwordContext());
-    return result.valid ? '' : result.errors[0];
+    return passwordErrors(v, passwordContext());
   },
   whatsapp() {
     const v = getValue('whatsapp');
@@ -83,9 +83,6 @@ const VALIDATORS = {
     if (!v) return 'Please confirm your password.';
     if (v !== getValue('newPassword')) return 'Passwords do not match.';
     return '';
-  },
-  agreeTerms() {
-    return document.getElementById('agreeTerms').checked ? '' : 'You must agree to the Terms of Use to continue.';
   },
 };
 
@@ -154,13 +151,7 @@ async function handleRegister(e) {
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('department').innerHTML = STUDENT.deptOptions;
 
-  const refreshPassword = bindPasswordFeedback({
-    input: document.getElementById('newPassword'),
-    list:  document.getElementById('pwRequirements'),
-    wrap:  document.getElementById('strengthWrap'),
-    fill:  document.getElementById('strengthFill'),
-    label: document.getElementById('strengthLabel'),
-  }, passwordContext);
+  const refreshPassword = bindPasswordFeedback(document.getElementById('newPassword'), passwordContext);
 
   // Validate on blur; once a field shows an error, re-check it while typing.
   document.getElementById('sameAsPhone').addEventListener('click', () => {
@@ -192,6 +183,5 @@ document.addEventListener('DOMContentLoaded', () => {
     if (getValue('confirmPassword')) validateField('confirmPassword');
   });
   document.getElementById('department').addEventListener('change', () => validateField('department'));
-  document.getElementById('agreeTerms').addEventListener('change', () => validateField('agreeTerms'));
   document.getElementById('fullName').focus();
 });

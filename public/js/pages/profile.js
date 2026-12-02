@@ -148,10 +148,7 @@ App.ready(async user => {
 
   // Password
   const pwForm = document.getElementById('passwordForm');
-  bindPasswordFeedback({
-    input: document.getElementById('newPassword'), list: document.getElementById('pwRequirements'),
-    wrap: document.getElementById('strengthWrap'), fill: document.getElementById('strengthFill'), label: document.getElementById('strengthLabel'),
-  }, () => ({ email: profile.user.email, fullName: f('#pName').value }));
+  bindPasswordFeedback(document.getElementById('newPassword'), () => ({ email: profile.user.email, fullName: f('#pName').value }));
   bindCapsLockWarnings();
 
   pwForm.addEventListener('submit', async e => {
@@ -161,8 +158,8 @@ App.ready(async user => {
     const next = pwForm.querySelector('#newPassword').value;
     let ok = true;
     if (!current) { setError('currentPassword', 'Enter your current password.'); ok = false; }
-    const check = PasswordRules.validate(next, { email: profile.user.email, fullName: profile.user.fullName });
-    if (!check.valid) { setError('newPassword', check.errors[0]); ok = false; }
+    const pwErrors = next ? passwordErrors(next, { email: profile.user.email, fullName: profile.user.fullName }) : 'Enter a new password.';
+    if (pwErrors) { setError('newPassword', pwErrors); ok = false; }
     if (next !== pwForm.querySelector('#confirmNewPassword').value) { setError('confirmNewPassword', 'Passwords do not match.'); ok = false; }
     if (!ok) return;
     await App.withLoading(pwForm.querySelector('[type=submit]'), async () => {
