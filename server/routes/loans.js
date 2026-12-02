@@ -28,8 +28,8 @@ const LOAN_SELECT = `
   SELECT l.*,
     t.name AS tool_name, t.category AS tool_category, t.location AS tool_location, t.status AS tool_status,
     (SELECT path FROM tool_photos p WHERE p.tool_id = t.id ORDER BY position, id LIMIT 1) AS tool_image,
-    b.full_name AS borrower_name, b.avatar_path AS borrower_avatar, b.email AS borrower_email, b.phone AS borrower_phone, b.whatsapp AS borrower_whatsapp, b.trust_points AS borrower_trust,
-    o.full_name AS owner_name,    o.avatar_path AS owner_avatar,    o.email AS owner_email,    o.phone AS owner_phone,    o.whatsapp AS owner_whatsapp,    o.trust_points AS owner_trust,
+    b.full_name AS borrower_name, b.avatar_path AS borrower_avatar, b.email AS borrower_email, b.phone AS borrower_phone, b.trust_points AS borrower_trust,
+    o.full_name AS owner_name,    o.avatar_path AS owner_avatar,    o.email AS owner_email,    o.phone AS owner_phone,    o.trust_points AS owner_trust,
     (SELECT id FROM disputes d WHERE d.loan_id = l.id ORDER BY id DESC LIMIT 1) AS dispute_id,
     (SELECT status FROM disputes d WHERE d.loan_id = l.id ORDER BY id DESC LIMIT 1) AS dispute_status,
     (SELECT COALESCE(SUM(CASE WHEN x.type = 'payment' THEN x.amount ELSE -x.amount END), 0)
@@ -60,7 +60,6 @@ function serializeLoan(row, viewer) {
     trustPoints: row[prefix + '_trust'],
     email: showContact ? row[prefix + '_email'] : null,
     phone: showContact ? row[prefix + '_phone'] : null,
-    whatsapp: showContact ? row[prefix + '_whatsapp'] : null,
   });
   const status = isOverdue(row) ? 'overdue' : row.status;
   const pending = row.status === 'pending';

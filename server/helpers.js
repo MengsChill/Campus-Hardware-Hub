@@ -78,7 +78,6 @@ function publicUser(row) {
     fullName: row.full_name,
     email: row.email,
     phone: row.phone,
-    whatsapp: row.whatsapp,
     campusId: row.campus_id,
     department: row.department,
     departmentName: PROGRAMMES[row.department] || (row.role === 'admin' ? 'Administration' : row.department),

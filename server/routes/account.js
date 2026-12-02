@@ -46,19 +46,17 @@ router.get('/profile', requireAuth, handle(async (req, res) => {
 router.put('/profile', requireAuth, handle(async (req, res) => {
   const fullName   = FieldRules.cleanName(req.body?.fullName);
   const phone      = String(req.body?.phone ?? '').trim();
-  const whatsapp   = String(req.body?.whatsapp ?? '').trim();
   const department = String(req.body?.department || '');
   const errors = {};
   const checks = {
     fullName:   FieldRules.fullName(fullName),
     phone:      FieldRules.phone(phone),
-    whatsapp:   FieldRules.whatsapp(whatsapp),
     department: FieldRules.department(department, req.user.role),
   };
   for (const [field, message] of Object.entries(checks)) if (message) errors[field] = message;
   if (Object.keys(errors).length) fail(400, 'Please fix the highlighted fields.', errors);
 
-  await db.run('UPDATE users SET full_name = ?, phone = ?, whatsapp = ?, department = ? WHERE id = ?', fullName, phone, whatsapp, req.user.role === 'student' ? department : req.user.department, req.user.id);
+  await db.run('UPDATE users SET full_name = ?, phone = ?, department = ? WHERE id = ?', fullName, phone, req.user.role === 'student' ? department : req.user.department, req.user.id);
   res.json({ message: 'Profile updated.', user: publicUser(await freshUser(req.user.id)) });
 }));
 
@@ -216,7 +214,7 @@ usersRouter.get('/:id', requireAuth, handle(async (req, res) => {
     reviews: (await db.all(`${reviews.REVIEW_SELECT} WHERE r.target_type = 'user' AND r.target_user_id = ? AND r.removed = 0 ORDER BY r.id DESC LIMIT 30`, row.id))
       .map(r => reviews.serialize(r, req.user)),
   };
-  if (isAdmin) Object.assign(profile, { email: base.email, phone: base.phone, whatsapp: base.whatsapp, campusId: base.campusId, flagged: base.flagged, trustHistory: await trustHistory(row.id) });
+  if (isAdmin) Object.assign(profile, { email: base.email, phone: base.phone, campusId: base.campusId, flagged: base.flagged, trustHistory: await trustHistory(row.id) });
   res.json({ profile });
 }));
 

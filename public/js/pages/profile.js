@@ -103,7 +103,6 @@ App.ready(async user => {
   const f = id => form.querySelector(id);
   f('#pName').value = profile.user.fullName;
   f('#pPhone').value = profile.user.phone || '';
-  f('#pWhatsapp').value = profile.user.whatsapp || '';
   f('#pEmail').value = profile.user.email;
   f('#pCampusId').value = profile.user.campusId || '—';
   const dept = f('#pDepartment');
@@ -113,7 +112,6 @@ App.ready(async user => {
   const PROFILE_CHECKS = {
     pName:       () => FieldRules.fullName(f('#pName').value),
     pPhone:      () => FieldRules.phone(f('#pPhone').value),
-    pWhatsapp:   () => FieldRules.whatsapp(f('#pWhatsapp').value),
     pDepartment: () => FieldRules.department(dept.value, user.role),
   };
   const checkField = id => {
@@ -126,7 +124,6 @@ App.ready(async user => {
     input.addEventListener('blur', () => checkField(id));
     input.addEventListener('input', () => { if (input.classList.contains('invalid')) checkField(id); });
   });
-  f('#sameAsPhone').addEventListener('click', () => { f('#pWhatsapp').value = f('#pPhone').value; checkField('pWhatsapp'); });
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -135,13 +132,13 @@ App.ready(async user => {
     if (invalid.length) { f('#' + invalid[0]).focus(); return; }
     await App.withLoading(form.querySelector('[type=submit]'), async () => {
       try {
-        const res = await App.api('/api/me/profile', { fullName: FieldRules.cleanName(f('#pName').value), phone: f('#pPhone').value.trim(), whatsapp: f('#pWhatsapp').value.trim(), department: dept.value }, 'PUT');
+        const res = await App.api('/api/me/profile', { fullName: FieldRules.cleanName(f('#pName').value), phone: f('#pPhone').value.trim(), department: dept.value }, 'PUT');
         App.updateUser(res.user);
         profile.user = res.user;
         renderCard();
         showToast(res.message, 'success');
       } catch (err) {
-        if (!App.showFieldErrors(err, { fullName: 'pName', phone: 'pPhone', whatsapp: 'pWhatsapp', department: 'pDepartment' })) showToast(err.message, 'error');
+        if (!App.showFieldErrors(err, { fullName: 'pName', phone: 'pPhone', department: 'pDepartment' })) showToast(err.message, 'error');
       }
     });
   });

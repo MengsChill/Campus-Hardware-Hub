@@ -539,7 +539,6 @@ const App = (() => {
           ${p.email ? `<div class="contact-line" style="margin:0 0 14px;">
             <span>${esc(p.email)}</span>
             <span>${esc(p.phone || '—')}</span>
-            <span>${esc(p.whatsapp || '—')}</span>
             <span>${esc(p.campusId || '—')}</span></div>` : ''}
           <h4 class="section-title">Reviews from other students</h4>
           <div id="profileReviews">${reviewList(p.reviews)}</div>
@@ -597,11 +596,9 @@ const App = (() => {
 
   function contactHtml(person) {
     if (!person.email && !person.phone) return '';
-    const wa = (person.whatsapp || '').replace(/\D/g, '').replace(/^0/, '60');
     return `<div class="contact-line">
-      ${person.phone ? `<a href="tel:${esc(person.phone)}">${esc(person.phone)}</a>` : ''}
-      ${wa ? `<a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
-      ${person.email ? `<a href="mailto:${esc(person.email)}">${esc(person.email)}</a>` : ''}
+      ${person.phone ? `<span>${esc(person.phone)}</span>` : ''}
+      ${person.email ? `<span>${esc(person.email)}</span>` : ''}
     </div>`;
   }
 

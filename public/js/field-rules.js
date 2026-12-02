@@ -89,14 +89,6 @@
     return '';
   }
 
-  function whatsapp(value) {
-    if (!clean(value)) return 'Please enter your WhatsApp number.';
-    const n = nationalNumber(value);
-    if (n && isLandline(n) && !isMobile(n)) return 'WhatsApp needs a mobile number (starting with 01), not a landline.';
-    if (!n || !isMobile(n)) return 'Enter a valid Malaysian mobile number, e.g. 012-3456789 or 011-12345678.';
-    return '';
-  }
-
   function department(value, role) {
     if (role === 'admin') return '';
     return PROGRAMMES[value] ? '' : 'Please select your programme.';
@@ -105,7 +97,7 @@
   const api = {
     STUDENT_DOMAIN, STAFF_DOMAINS, PROGRAMMES, NAME_MAX, EMAIL_MAX,
     cleanName, normalizeEmail, normalizeId, nationalNumber,
-    fullName, email, campusId, phone, whatsapp, department,
+    fullName, email, campusId, phone, department,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

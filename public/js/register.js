@@ -65,15 +65,6 @@ const VALIDATORS = {
     if (!v) return 'Please create a password.';
     return passwordErrors(v, passwordContext());
   },
-  whatsapp() {
-    const v = getValue('whatsapp');
-    if (v.trim()) return FieldRules.whatsapp(v);
-    // Optional: left empty, the phone number is used, so that must be a mobile number.
-    if (!getValue('phone').trim() || FieldRules.phone(getValue('phone'))) return '';
-    return FieldRules.whatsapp(getValue('phone'))
-      ? 'Your phone number is a landline, so enter a mobile number for WhatsApp.'
-      : '';
-  },
   secretCode() {
     if (currentRole !== 'admin') return '';
     return getValue('secretCode').trim() ? '' : 'Enter the admin code.';
@@ -118,7 +109,6 @@ async function handleRegister(e) {
     const { ok, data } = await apiRequest('/api/auth/register', {
       role:       currentRole,
       secretCode: currentRole === 'admin' ? getValue('secretCode').trim() : undefined,
-      whatsapp:   getValue('whatsapp').trim(),
       fullName:   FieldRules.cleanName(getValue('fullName')),
       email:      FieldRules.normalizeEmail(getValue('email')),
       phone:      getValue('phone').trim(),
@@ -154,12 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const refreshPassword = bindPasswordFeedback(document.getElementById('newPassword'), passwordContext);
 
   // Validate on blur; once a field shows an error, re-check it while typing.
-  document.getElementById('sameAsPhone').addEventListener('click', () => {
-    document.getElementById('whatsapp').value = getValue('phone');
-    validateField('whatsapp');
-  });
-
-  ['fullName', 'email', 'phone', 'whatsapp', 'campusId', 'newPassword', 'confirmPassword'].forEach(id => {
+  ['fullName', 'email', 'phone', 'campusId', 'newPassword', 'confirmPassword'].forEach(id => {
     const input = document.getElementById(id);
     // Password rules are only shown after "Create Account" is clicked.
     if (id !== 'newPassword') input.addEventListener('blur', () => { if (input.value) validateField(id); });
@@ -174,10 +159,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const pos = e.target.selectionStart;
     e.target.value = e.target.value.toUpperCase();
     e.target.setSelectionRange(pos, pos);
-  });
-  // WhatsApp falls back to the phone number, so re-check it when the phone changes.
-  document.getElementById('phone').addEventListener('input', () => {
-    if (document.getElementById('whatsapp').classList.contains('invalid')) validateField('whatsapp');
   });
 
   document.getElementById('newPassword').addEventListener('input', () => {

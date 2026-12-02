@@ -29,14 +29,11 @@ test('student ID is 2 digits + 3 letters + 5 digits; staff ID is a letter + 4–
   bad(R.campusId, ['', 'T123', 'TT98765', '98765432', '21WMR12345', 'T1234567890'], 'admin');
 });
 
-test('phone accepts Malaysian mobile or landline; WhatsApp only mobile', () => {
+test('phone accepts Malaysian mobile or landline', () => {
   const mobiles = ['011-12345678', '012-3456789', '0123456789', '+60 12-345 6789', '60123456789', '015-12345678', '(019) 765 4321'];
   const landlines = ['03-12345678', '04-1234567', '082-123456'];
   ok(R.phone, [...mobiles, ...landlines]);
   bad(R.phone, ['', '12345', '011-1234567', '012-34567890', 'abc', '+65 91234567', '0101234567890']);
-  ok(R.whatsapp, mobiles);
-  bad(R.whatsapp, ['', ...landlines, '12345']);
-  assert.match(R.whatsapp('03-12345678'), /mobile/i, 'explains that landlines cannot use WhatsApp');
 });
 
 test('programme must be one of the list for students; admins have none', () => {

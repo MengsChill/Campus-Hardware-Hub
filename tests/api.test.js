@@ -31,8 +31,8 @@ const TEST_USERS = [
 ];
 async function createTestUsers() {
   for (const u of TEST_USERS) {
-    await db.insert(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash)
-                     VALUES (?, ?, ?, '011-12345678', '011-12345678', ?, ?, ?)`,
+    await db.insert(`INSERT INTO users (role, full_name, email, phone, campus_id, department, password_hash)
+                     VALUES (?, ?, ?, '011-12345678', ?, ?, ?)`,
       u.role, u.fullName, u.email, u.campusId, u.department, bcrypt.hashSync(u.password, 4));
   }
 }
@@ -288,17 +288,12 @@ test('registration and profile updates enforce the field formats on the server',
   };
   const valid = {
     role: 'student', fullName: 'Nur Aina binti Hassan', email: 'aina@student.tarc.edu.my', phone: '03-12345678',
-    whatsapp: '012-3456789', campusId: '24wmr54321', department: 'cs', password: 'Solder#Iron2026',
+    campusId: '24wmr54321', department: 'cs', password: 'Solder#Iron2026',
   };
 
-  const badFields = await register({ ...valid, fullName: 'Aina99', email: 'aina@gmail.com', campusId: 'ABCD', whatsapp: '03-87654321', department: 'medicine' });
+  const badFields = await register({ ...valid, fullName: 'Aina99', email: 'aina@gmail.com', campusId: 'ABCD', phone: '12345', department: 'medicine' });
   assert.equal(badFields.status, 400);
-  assert.deepEqual(Object.keys(badFields.data.fields).sort(), ['campusId', 'department', 'email', 'fullName', 'whatsapp']);
-
-  // WhatsApp left empty falls back to the phone number, which here is a landline.
-  const landlineOnly = await register({ ...valid, whatsapp: '' });
-  assert.equal(landlineOnly.status, 400);
-  assert.ok(landlineOnly.data.fields.whatsapp);
+  assert.deepEqual(Object.keys(badFields.data.fields).sort(), ['campusId', 'department', 'email', 'fullName', 'phone']);
 
   assert.equal((await register(valid)).status, 201, 'a correctly formatted student registers');
   const stored = (await (await signIn('aina@student.tarc.edu.my', 'Solder#Iron2026'))('/api/me/profile')).data.user;
@@ -308,7 +303,7 @@ test('registration and profile updates enforce the field formats on the server',
   assert.equal(adminGmail.status, 400);
   assert.ok(adminGmail.data.fields.email, 'admins need a staff email');
 
-  const profile = await borrower('/api/me/profile', { fullName: 'Ahmad Ridhwan', phone: '012-3456789', whatsapp: '03-12345678', department: 'electrical' }, 'PUT');
+  const profile = await borrower('/api/me/profile', { fullName: 'Ahmad Ridhwan', phone: '011-1234567', department: 'electrical' }, 'PUT');
   assert.equal(profile.status, 400);
-  assert.deepEqual(Object.keys(profile.data.fields), ['whatsapp']);
+  assert.deepEqual(Object.keys(profile.data.fields), ['phone']);
 });

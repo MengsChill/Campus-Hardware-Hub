@@ -374,8 +374,6 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 .loan-details dd { margin: 0; color: var(--gray-700); overflow-wrap: anywhere; }
 .loan-details dd strong { color: var(--gray-900); }
 .loan-details .owner-chip { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
-.loan-details a { color: var(--blue-primary); font-weight: 600; }
-.loan-details a:hover { text-decoration: underline; }
 .loan-message {
   font-size: 13px;
   color: var(--gray-700);
@@ -388,8 +386,6 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 }
 .loan-message.owner { border-left-color: var(--blue-light); background: var(--blue-pale); }
 .contact-line { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; }
-.contact-line a { color: var(--blue-primary); font-weight: 600; }
-.contact-line a:hover { text-decoration: underline; }
 .loan-actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 150px; }
 .days-pill { font-size: 12px; font-weight: 700; }
 .days-pill.ok { color: #16A34A; }

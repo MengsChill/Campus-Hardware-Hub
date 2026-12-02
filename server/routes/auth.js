@@ -88,7 +88,6 @@ router.post('/register', handle(async (req, res) => {
   const fullName   = FieldRules.cleanName(body.fullName);
   const email      = FieldRules.normalizeEmail(body.email);
   const phone      = String(body.phone || '').trim();
-  const whatsapp   = String(body.whatsapp || '').trim() || phone;   // optional: defaults to the phone number
   const campusId   = FieldRules.normalizeId(body.campusId);
   const department = role === 'admin' ? 'admin' : String(body.department || '');
   const password   = String(body.password || '');
@@ -116,7 +115,6 @@ router.post('/register', handle(async (req, res) => {
     fullName:   FieldRules.fullName(fullName),
     email:      FieldRules.email(email, role),
     phone:      FieldRules.phone(phone),
-    whatsapp:   FieldRules.whatsapp(whatsapp),
     campusId:   FieldRules.campusId(campusId, role),
     department: FieldRules.department(department, role),
   };
@@ -134,8 +132,8 @@ router.post('/register', handle(async (req, res) => {
   }
 
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-  await db.run(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash, trust_points)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, role, fullName, email, phone, whatsapp, campusId, department, hash, config.TRUST_START);
+  await db.run(`INSERT INTO users (role, full_name, email, phone, campus_id, department, password_hash, trust_points)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, role, fullName, email, phone, campusId, department, hash, config.TRUST_START);
   if (role === 'admin') await notifyAdmins('New admin registered', `${fullName} (${email}) registered as an admin using the admin code.`, 'manage-users.html');
 
   res.status(201).json({ message: 'Account created. You can now sign in.' });

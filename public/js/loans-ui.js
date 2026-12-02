@@ -87,14 +87,12 @@ function loanCard(loan) {
     </article>`;
 }
 
-/** Phone, WhatsApp and email of the other party, one row each. */
+/** Phone and email of the other party, one row each, as plain text. */
 function contactRows(person) {
   const { esc } = App;
-  const wa = (person.whatsapp || '').replace(/\D/g, '').replace(/^0/, '60');
   return [
-    person.phone ? `<dt>Phone</dt><dd><a href="tel:${esc(person.phone)}">${esc(person.phone)}</a></dd>` : '',
-    wa ? `<dt>WhatsApp</dt><dd><a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${esc(person.whatsapp)}</a></dd>` : '',
-    person.email ? `<dt>Email</dt><dd><a href="mailto:${esc(person.email)}">${esc(person.email)}</a></dd>` : '',
+    person.phone ? `<dt>Phone</dt><dd>${esc(person.phone)}</dd>` : '',
+    person.email ? `<dt>Email</dt><dd>${esc(person.email)}</dd>` : '',
   ].join('');
 }
 

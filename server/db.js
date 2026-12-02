@@ -121,7 +121,6 @@ const SCHEMA = `
     full_name     TEXT NOT NULL,
     email         TEXT NOT NULL UNIQUE,
     phone         TEXT,
-    whatsapp      TEXT,
     campus_id     TEXT UNIQUE,
     department    TEXT,
     password_hash TEXT NOT NULL,
