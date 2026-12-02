@@ -89,14 +89,15 @@ function passwordErrors(password, context) {
 }
 
 /**
- * Show the unmet password rules under the input while the user types.
+ * Rules only appear after the form is submitted. Once they are showing, keep them
+ * up to date while the user fixes the password, and clear them when all are met.
  * @param {HTMLInputElement} input
  * @param {Function} getContext - returns { email, fullName } for personal-info checks
  */
 function bindPasswordFeedback(input, getContext) {
   if (!input) return () => {};
   const update = () => {
-    if (!input.value) { clearError(input.id, false); return; }
+    if (!input.classList.contains('invalid') || !input.value) return;
     const errors = passwordErrors(input.value, getContext());
     if (errors) setError(input.id, errors); else clearError(input.id);
   };

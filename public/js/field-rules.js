@@ -85,7 +85,7 @@
   function phone(value) {
     if (!clean(value)) return 'Please enter your phone number.';
     const n = nationalNumber(value);
-    if (!n || !(isMobile(n) || isLandline(n))) return 'Enter a valid Malaysian number, e.g. 011-12345678 or 03-12345678.';
+    if (!n || !(isMobile(n) || isLandline(n))) return 'Enter a valid Malaysian number, e.g. 012-3456789, 011-12345678 or 03-12345678.';
     return '';
   }
 
@@ -93,7 +93,7 @@
     if (!clean(value)) return 'Please enter your WhatsApp number.';
     const n = nationalNumber(value);
     if (n && isLandline(n) && !isMobile(n)) return 'WhatsApp needs a mobile number (starting with 01), not a landline.';
-    if (!n || !isMobile(n)) return 'Enter a valid Malaysian mobile number, e.g. 011-12345678.';
+    if (!n || !isMobile(n)) return 'Enter a valid Malaysian mobile number, e.g. 012-3456789 or 011-12345678.';
     return '';
   }
 

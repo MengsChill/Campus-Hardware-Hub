@@ -668,12 +668,7 @@ const App = (() => {
 
   async function showReceipt(id) {
     const m = modal({ title: 'Payment receipt', body: loading(),
-      footer: '<button type="button" class="btn-secondary" data-close>Close</button><button type="button" class="btn-primary" id="printReceipt">Print</button>' });
-    m.el.querySelector('#printReceipt').addEventListener('click', () => {
-      document.body.classList.add('printing-receipt');
-      window.print();
-      document.body.classList.remove('printing-receipt');
-    });
+      footer: '<button type="button" class="btn-secondary" data-close>Close</button>' });
     try {
       const { loan } = await api(`/api/loans/${id}`);
       const pay = loan.transactions.find(t => t.type === 'payment');

@@ -877,11 +877,9 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 .receipt-head small { color: var(--gray-500); font-size: 12px; }
 .receipt .info-list { margin-bottom: 14px; }
 .receipt .ledger { margin-top: 12px; }
+/* Receipts are view-only: leave them out if the page is printed (Ctrl/Cmd + P). */
 @media print {
-  body.printing-receipt > *:not(.modal-overlay) { display: none !important; }
-  body.printing-receipt .modal-overlay { position: static; background: none; backdrop-filter: none; padding: 0; }
-  body.printing-receipt .app-modal { box-shadow: none; max-height: none; }
-  body.printing-receipt .app-modal-header, body.printing-receipt .app-modal-footer { display: none; }
+  .modal-overlay:has(.receipt) { display: none !important; }
 }
 
 /* Checkout */

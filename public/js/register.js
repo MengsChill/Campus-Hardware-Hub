@@ -161,7 +161,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   ['fullName', 'email', 'phone', 'whatsapp', 'campusId', 'newPassword', 'confirmPassword'].forEach(id => {
     const input = document.getElementById(id);
-    input.addEventListener('blur', () => { if (input.value) validateField(id); });
+    // Password rules are only shown after "Create Account" is clicked.
+    if (id !== 'newPassword') input.addEventListener('blur', () => { if (input.value) validateField(id); });
     input.addEventListener('input', () => { if (input.classList.contains('invalid')) validateField(id); });
   });
 
