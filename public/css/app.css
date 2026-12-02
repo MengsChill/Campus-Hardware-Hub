@@ -361,6 +361,21 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
   margin-bottom: 8px;
 }
 .loan-meta strong { color: var(--gray-700); }
+/* Booking card details: one label/value pair per row. */
+.loan-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: center;
+  margin: 4px 0 12px;
+  font-size: 13px;
+}
+.loan-details dt { color: var(--gray-500); font-weight: 500; }
+.loan-details dd { margin: 0; color: var(--gray-700); overflow-wrap: anywhere; }
+.loan-details dd strong { color: var(--gray-900); }
+.loan-details .owner-chip { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.loan-details a { color: var(--blue-primary); font-weight: 600; }
+.loan-details a:hover { text-decoration: underline; }
 .loan-message {
   font-size: 13px;
   color: var(--gray-700);
@@ -942,29 +957,9 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 .main-content, .page-body > *, .loan-card > div { min-width: 0; }
 
 /* =========================================================
-   Demo strip, paging and category placeholders
+   Paging and category placeholders
    ========================================================= */
 .dash-card, .dash-grid > * { min-width: 0; }
-
-.demo-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 8px 14px;
-  border-radius: var(--radius-sm);
-  background: #FFFBEB;
-  border: 1px solid #FDE68A;
-  color: #92400E;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.demo-strip span { flex: 1; }
-.demo-strip button {
-  width: 32px; height: 32px;
-  border: 0; border-radius: 50%;
-  background: transparent; color: inherit; cursor: pointer;
-}
-.demo-strip button:hover { background: #FEF3C7; }
 
 .load-more { display: flex; justify-content: center; }
 .load-more .btn-secondary { width: auto; min-width: 180px; }

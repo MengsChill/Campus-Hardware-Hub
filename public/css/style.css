@@ -748,40 +748,6 @@ input, select, textarea { font-family: var(--font); }
 }
 .auth-footer-note a { color: inherit; }
 
-/* ── Auth: demo deployment ────────────────────────── */
-.demo-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 18px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: #FFFBEB;
-  border: 1px solid #FDE68A;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: #92400E;
-  white-space: normal;
-}
-.demo-accounts { margin-top: 20px; padding: 14px; border-radius: var(--radius-md); background: var(--gray-50); border: 1px dashed var(--gray-300); }
-.demo-accounts p { font-size: 12.5px; font-weight: 600; color: var(--gray-700); margin-bottom: 10px; white-space: normal; }
-.demo-account-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-.demo-account-btn {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1.5px solid var(--gray-200);
-  border-radius: var(--radius-sm);
-  background: var(--white);
-  font-family: var(--font);
-  font-size: 13px; font-weight: 700; color: var(--gray-900);
-  cursor: pointer;
-  text-align: left;
-  transition: var(--transition);
-}
-.demo-account-btn small { font-size: 11px; font-weight: 500; color: var(--gray-500); }
-.demo-account-btn:hover, .demo-account-btn:focus-visible { border-color: var(--blue-primary); background: var(--blue-pale); outline: none; }
-
 /* ── Auth: Reset Password Modal ───────────────────── */
 .reset-step { display: none; }
 .reset-step.active { display: block; animation: fadeIn 0.25s ease both; }

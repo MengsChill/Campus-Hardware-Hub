@@ -177,36 +177,12 @@ async function handleLogin(e) {
   }
 }
 
-/* ── Demo deployment & password-reset availability ── */
+/* ── Password-reset availability ──────────────────── */
 async function loadSignInConfig() {
-  let config;
   try {
     const { ok, data } = await apiRequest('/api/auth/config');
-    if (!ok) return;
-    config = data;
-  } catch { return; }
-
-  if (!config.passwordReset) document.getElementById('forgotLink').hidden = true;
-  if (!config.demo) return;
-  document.getElementById('demoNotice').hidden = false;
-  if (!config.demoAccounts.length) return;
-
-  const list = document.getElementById('demoAccountList');
-  config.demoAccounts.forEach(account => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'demo-account-btn';
-    btn.innerHTML = '<span></span><small></small>';
-    btn.querySelector('span').textContent = account.label;
-    btn.querySelector('small').textContent = account.role === 'admin' ? 'Administrator' : 'Student';
-    btn.addEventListener('click', () => {
-      document.getElementById('userEmail').value = account.email;
-      document.getElementById('password').value = account.password;
-      document.getElementById('loginForm').requestSubmit();
-    });
-    list.appendChild(btn);
-  });
-  document.getElementById('demoAccounts').hidden = false;
+    if (ok && !data.passwordReset) document.getElementById('forgotLink').hidden = true;
+  } catch { /* keep the link; the server re-checks */ }
 }
 
 /* ── FORGOT PASSWORD MODAL ────────────────────────── */

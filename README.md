@@ -19,16 +19,15 @@ The data is stored in **Supabase** (PostgreSQL + Storage) when `DATABASE_URL` is
 Render link keeps everything permanently. Without it, the app uses a private local database
 in `data/pglite` and photos in `uploads/`. Delete both folders to start again from empty.
 
-To use Supabase on your laptop, copy `.env.example` to `.env` and fill it in. Never commit `.env`.
+To use Supabase on your laptop, put the settings below in a `.env` file. Never commit `.env`.
 
 **First admin:** the site starts with no accounts. Register, choose **Admin**, and enter the
 admin secret code (`ADMIN_SECRET_CODE`; on Render it is under the service's **Environment** tab).
 
-No hardware is listed at the start. Add items through **My Listings → Add a listing**, or
-follow **[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** to insert them into the database.
+No hardware is listed at the start. Add items through **My Listings → Add a listing**.
 
 ```bash
-npm test           # API tests on a temporary local database (escrow flow, auth, paging, demo mode)
+npm test           # API tests on a temporary local database (escrow flow, auth, paging)
 ```
 
 ### Settings (environment variables)
@@ -38,8 +37,6 @@ npm test           # API tests on a temporary local database (escrow flow, auth,
 | `DATABASE_URL` | Supabase **Session pooler** connection string. Unset = local database |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Store photos in a private Supabase Storage bucket (`uploads`). Unset = local `uploads/` folder |
 | `ADMIN_SECRET_CODE` | Secret code required to register an admin account |
-| `SEED_DEMO_DATA=true` | Create the four demo accounts below when the database is empty (the tests use this) |
-| `DEMO_MODE=true` | Show a "data resets" notice and one-click demo sign-in buttons (only with `SEED_DEMO_DATA`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Email password-reset codes. Without `SMTP_HOST`, production hides "Forgot password?"; locally the code is shown on screen |
 | `DATA_DIR`, `UPLOAD_DIR` | Where the local database and photos are stored (when Supabase is not used) |
 
@@ -54,18 +51,9 @@ automatically on first start.
 The service runs in **Singapore**, the same region as the Supabase project. Every page makes
 several database queries, so the two must stay close together for the site to feel fast.
 
-To copy the old laptop data (`data/campus.db` and `uploads/`) into Supabase once:
-`node --env-file=.env scripts/copy-local-data.js` (add `--skip-demo` to leave out the demo accounts).
+### Testing
 
-### Demo accounts (tests and `SEED_DEMO_DATA=true` only)
-
-| Role    | Email                        | Password         | Notes |
-|---------|------------------------------|------------------|-------|
-| Admin   | `admin@admin.com`            | `Admin#Lab2026`  | |
-| Student | `ahmad@student.tarc.edu.my`  | `Borrow#Tools26` | |
-| Student | `sara@student.tarc.edu.my`   | `Lend#Gadget26`  | |
-| Student | `daniel@student.tarc.edu.my` | `Probe#Scope26`  | 45 Trust Points (flagged for admin review) |
-
+The site starts with no accounts or hardware: register them through the website.
 **Admin registration secret code:** `CHH-ADMIN-2026` (change it with the `ADMIN_SECRET_CODE`
 environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
 `4000 0000 0000 0002` (declined) – any future expiry and any 3-digit CVC.
@@ -115,7 +103,7 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 server.js               Express app: pages, API mounting, background jobs
 server/                 Back end
   config.js             All business rules (Trust Points, limits, windows, admin code)
-  db.js                 PostgreSQL schema, query helpers and demo data
+  db.js                 PostgreSQL schema and query helpers
   storage.js            Photo storage (Supabase Storage or local uploads/)
   helpers.js            Sessions, guards, notifications, Trust Points, escrow ledger, uploads
   routes/               auth · tools · loans · disputes · reviews · account · admin
@@ -128,6 +116,3 @@ public/                 Front end (served to the browser)
   css/                  style.css (auth + theme) · dashboard.css (layout) · app.css (components)
 tests/                  API and production-mode tests
 ```
-
-See **[CHEATSHEET.md](CHEATSHEET.md)** for what every file does, and
-**[ADDING-HARDWARE.md](ADDING-HARDWARE.md)** for adding hardware to the catalog.

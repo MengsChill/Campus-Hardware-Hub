@@ -896,30 +896,7 @@ const App = (() => {
     // Keep the badges current while the tab is open.
     setInterval(() => { if (!document.hidden) refreshCounts(); }, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCounts(); });
-    showDemoStrip();
     return user;
-  }
-
-  /** On the public demo deployment, remind people that data resets. */
-  async function showDemoStrip() {
-    try {
-      if (sessionStorage.getItem('chh_demo_strip_closed')) return;
-    } catch { /* storage unavailable */ }
-    try {
-      const { ok, data } = await apiRequest('/api/auth/config');
-      if (!ok || !data.demo) return;
-    } catch { return; }
-    const strip = document.createElement('div');
-    strip.className = 'demo-strip';
-    strip.setAttribute('role', 'note');
-    strip.innerHTML = `
-      <span>Demo site – data resets from time to time.</span>
-      <button type="button" aria-label="Dismiss">&times;</button>`;
-    strip.querySelector('button').addEventListener('click', () => {
-      strip.remove();
-      try { sessionStorage.setItem('chh_demo_strip_closed', '1'); } catch { /* ignore */ }
-    });
-    document.querySelector('.page-body')?.prepend(strip);
   }
 
   function ready(fn) {

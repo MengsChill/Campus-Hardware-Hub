@@ -43,11 +43,11 @@ App.ready(async () => {
 
       <section class="dash-card pay-card">
         <div class="pay-head">
-          <div><strong>CHLS Pay</strong> demo checkout</div>
+          <div><strong>CHLS Pay</strong> test checkout</div>
           <span class="badge badge-orange">Simulation</span>
         </div>
         <div class="notice warning" style="margin-bottom:16px;">
-          <div><strong>Demo payment gateway</strong>No real money is charged. Do not enter real card details – use a test card below.</div></div>
+          <div><strong>Simulated payment gateway</strong>No real money is charged. Do not enter real card details – use a test card below.</div></div>
         <p class="pay-timer" id="payTimer"></p>
 
         <div class="tabs" role="tablist" style="margin-bottom:16px;">

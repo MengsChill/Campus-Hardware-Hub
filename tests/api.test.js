@@ -12,7 +12,6 @@ const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chh-test-'));
 process.env.DATA_DIR   = path.join(tmp, 'data');
 process.env.UPLOAD_DIR = path.join(tmp, 'uploads');
-process.env.SEED_DEMO_DATA = 'true';   // the tests sign in with the demo accounts
 // Always use a fresh local database and local photo folder, never the real Supabase project.
 delete process.env.DATABASE_URL;
 delete process.env.SUPABASE_URL;
@@ -20,7 +19,23 @@ delete process.env.NODE_ENV;
 delete process.env.SMTP_HOST;
 
 const app = require('../server');
+const bcrypt = require('bcryptjs');
 const { db, ready } = require('../server/db');
+
+// The database starts empty, so the tests create their own accounts.
+const TEST_USERS = [
+  { role: 'admin',   fullName: 'System Admin',  email: 'admin@admin.com',            password: 'Admin#Lab2026',  campusId: 'ADMIN001',   department: 'admin' },
+  { role: 'student', fullName: 'Ahmad Ridhwan', email: 'ahmad@student.tarc.edu.my',  password: 'Borrow#Tools26', campusId: '21WMR12345', department: 'electrical' },
+  { role: 'student', fullName: 'Sara Wong',     email: 'sara@student.tarc.edu.my',   password: 'Lend#Gadget26',  campusId: '22WMR54321', department: 'cs' },
+  { role: 'student', fullName: 'Daniel Tan',    email: 'daniel@student.tarc.edu.my', password: 'Probe#Scope26',  campusId: '23WMR77777', department: 'mechanical' },
+];
+async function createTestUsers() {
+  for (const u of TEST_USERS) {
+    await db.insert(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash)
+                     VALUES (?, ?, ?, '011-12345678', '011-12345678', ?, ?, ?)`,
+      u.role, u.fullName, u.email, u.campusId, u.department, bcrypt.hashSync(u.password, 4));
+  }
+}
 
 let server, base;
 after(async () => {
@@ -54,6 +69,7 @@ const PHOTO = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0
 let borrower, lender, admin, tool;
 before(async () => {
   await ready;
+  await createTestUsers();
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -61,7 +77,7 @@ before(async () => {
   borrower = await signIn('ahmad@student.tarc.edu.my', 'Borrow#Tools26');
   lender   = await signIn('sara@student.tarc.edu.my', 'Lend#Gadget26');
   admin    = await signIn('admin@admin.com', 'Admin#Lab2026');
-  // No hardware is seeded, so the lender lists a few items first.
+  // The database starts empty, so the lender lists a few items first.
   const listing = name => ({
     name, category: 'computing', condition: 'good', description: 'Test listing created by the API tests.',
     specs: '', location: 'Block D, Library foyer', maxDays: 14, dailyRate: 4, deposit: 50,
@@ -240,8 +256,6 @@ test('role checks: students cannot use admin APIs or pages', async () => {
 test('sign-in config and password reset outside production', async () => {
   const config = await (await fetch(base + '/api/auth/config')).json();
   assert.equal(config.passwordReset, true);
-  assert.equal(config.demo, false);
-  assert.deepEqual(config.demoAccounts, []);
 
   const res = await fetch(base + '/api/auth/forgot', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'daniel@student.tarc.edu.my' }),

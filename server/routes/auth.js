@@ -6,7 +6,7 @@
 const crypto  = require('node:crypto');
 const express = require('express');
 const bcrypt  = require('bcryptjs');
-const { db, BCRYPT_ROUNDS, DEMO_USERS, SEED_DEMO } = require('../db');
+const { db, BCRYPT_ROUNDS } = require('../db');
 const mailer  = require('../mailer');
 const PasswordRules = require('../../public/js/password-rules.js');
 const FieldRules    = require('../../public/js/field-rules.js');
@@ -192,15 +192,7 @@ const resetAvailable = () => mailer.enabled || !IS_PROD;
 
 /* ── Public settings for the sign-in page ─────────── */
 router.get('/config', handle(async (req, res) => {
-  res.json({
-    // The "data resets" notice only applies to a throwaway demo database.
-    demo: config.DEMO_MODE && SEED_DEMO,
-    passwordReset: resetAvailable(),
-    // One-click sign-in buttons only make sense when the demo accounts were actually created.
-    demoAccounts: config.DEMO_MODE && SEED_DEMO
-      ? DEMO_USERS.map(u => ({ label: u.key === 'admin' ? 'Admin' : u.fullName.split(' ')[0], role: u.role, email: u.email, password: u.password }))
-      : [],
-  });
+  res.json({ passwordReset: resetAvailable() });
 }));
 
 router.get('/me', handle(async (req, res) => {

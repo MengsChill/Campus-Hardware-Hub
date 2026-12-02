@@ -58,14 +58,17 @@ function loanCard(loan) {
           <span class="loan-card-title">${esc(loan.tool.name)}</span>
           ${badge} ${App.daysPill(loan)}
         </div>
-        <div class="loan-meta">
+        <dl class="loan-details">
           ${isAdmin
-            ? `<span>Borrower: <strong data-user-id="${loan.borrower.id}" class="link">${esc(loan.borrower.name)}</strong></span><span>Lender: <strong data-user-id="${loan.owner.id}" class="link">${esc(loan.owner.name)}</strong></span>`
-            : `<span class="owner-chip" data-user-id="${other.id}" style="cursor:pointer;">${App.avatar(other, 'sm')} <span>${asLender ? 'Borrower' : 'Lender'}: <strong>${esc(other.name)}</strong></span></span>${App.trustBadge(other.trustPoints)}`}
-          <span>${App.fmtDate(loan.startDate)} → <strong>${App.fmtDate(loan.endDate)}</strong></span>
-          <span>${App.money(loan.cost.total)} <span class="muted">(${App.money(loan.cost.rental)} + ${App.money(loan.cost.deposit)} deposit)</span></span>
-          <span>${esc(loan.ref)}</span>
-        </div>
+            ? `<dt>Borrower</dt><dd><strong data-user-id="${loan.borrower.id}" class="link">${esc(loan.borrower.name)}</strong></dd>
+               <dt>Lender</dt><dd><strong data-user-id="${loan.owner.id}" class="link">${esc(loan.owner.name)}</strong></dd>`
+            : `<dt>${asLender ? 'Borrower' : 'Lender'}</dt>
+               <dd><span class="owner-chip" data-user-id="${other.id}" style="cursor:pointer;">${App.avatar(other, 'sm')} <strong>${esc(other.name)}</strong></span> ${App.trustBadge(other.trustPoints)}</dd>`}
+          <dt>Dates</dt><dd>${App.fmtDate(loan.startDate)} → ${App.fmtDate(loan.endDate)}</dd>
+          <dt>Total</dt><dd><strong>${App.money(loan.cost.total)}</strong> <span class="muted">(${App.money(loan.cost.rental)} rental + ${App.money(loan.cost.deposit)} deposit)</span></dd>
+          <dt>Booking ref</dt><dd>${esc(loan.ref)}</dd>
+          ${isAdmin ? '' : contactRows(other)}
+        </dl>
         ${App.stageTracker(loan).replace('stage-tracker', 'stage-tracker compact')}
         ${hint ? `<p class="loan-hint">${hint}</p>` : ''}
         ${showHandover && loan.handover.time ? `<div class="handover-box">
@@ -79,10 +82,19 @@ function loanCard(loan) {
         ${loan.message && ['awaiting_payment', 'pending'].includes(loan.status) ? `<div class="loan-message">“${esc(loan.message)}”</div>` : ''}
         ${loan.ownerNote && !['pending', 'awaiting_payment'].includes(loan.status) ? `<div class="loan-message owner"><strong>Lender note:</strong> ${esc(loan.ownerNote)}</div>` : ''}
         ${loan.cancelReason ? `<div class="loan-message">${esc(loan.cancelReason)}</div>` : ''}
-        ${isAdmin ? '' : App.contactHtml(other)}
       </div>
       <div class="loan-actions">${buttons}</div>
     </article>`;
+}
+
+/** Phone, WhatsApp and email of the other party, one row each. */
+function contactRows(person) {
+  const wa = (person.whatsapp || '').replace(/\D/g, '').replace(/^0/, '60');
+  return [
+    person.phone ? `<dt>Phone</dt><dd><a href="tel:${esc(person.phone)}">${esc(person.phone)}</a></dd>` : '',
+    wa ? `<dt>WhatsApp</dt><dd><a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${esc(person.whatsapp)}</a></dd>` : '',
+    person.email ? `<dt>Email</dt><dd><a href="mailto:${esc(person.email)}">${esc(person.email)}</a></dd>` : '',
+  ].join('');
 }
 
 /** Wire the action buttons of every booking card inside root. */

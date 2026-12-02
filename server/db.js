@@ -1,5 +1,5 @@
 /* ============================================================
-   Database: PostgreSQL schema, query helpers and demo seed data
+   Database: PostgreSQL schema and query helpers
 
    DATABASE_URL set   → Supabase (or any PostgreSQL server).
    DATABASE_URL unset → PGlite, a local PostgreSQL stored in data/pglite
@@ -15,7 +15,6 @@
 const path   = require('node:path');
 const fs     = require('node:fs');
 const { AsyncLocalStorage } = require('node:async_hooks');
-const bcrypt = require('bcryptjs');
 const config = require('./config');
 
 const BCRYPT_ROUNDS = 12;
@@ -343,55 +342,9 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_notif_user     ON notifications(user_id, is_read);
 `;
 
-/* ── Demo data ────────────────────────────────────── */
-// Only created when SEED_DEMO_DATA=true (the tests use it) and the database has no users.
-// The real site starts empty: register the first admin with ADMIN_SECRET_CODE.
-const DEMO_USERS = [
-  { key: 'admin',  role: 'admin',   fullName: 'System Admin',  email: 'admin@admin.com',            password: 'Admin#Lab2026',  campusId: 'ADMIN001',   department: 'admin' },
-  { key: 'ahmad',  role: 'student', fullName: 'Ahmad Ridhwan', email: 'ahmad@student.tarc.edu.my',  password: 'Borrow#Tools26', campusId: '21WMR12345', department: 'electrical' },
-  { key: 'sara',   role: 'student', fullName: 'Sara Wong',     email: 'sara@student.tarc.edu.my',   password: 'Lend#Gadget26',  campusId: '22WMR54321', department: 'cs' },
-  { key: 'daniel', role: 'student', fullName: 'Daniel Tan',    email: 'daniel@student.tarc.edu.my', password: 'Probe#Scope26',  campusId: '23WMR77777', department: 'mechanical' },
-];
-const SEED_DEMO = process.env.SEED_DEMO_DATA === 'true';
-
-async function seed() {
-  if ((await db.get('SELECT COUNT(*) AS n FROM users')).n > 0) return;
-  const ts = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 19).replace('T', ' ');
-
-  await db.transaction(async () => {
-    const u = {};
-    for (const x of DEMO_USERS) {
-      u[x.key] = await db.insert(`INSERT INTO users (role, full_name, email, phone, whatsapp, campus_id, department, password_hash, created_at)
-                                  VALUES (?, ?, ?, '011-12345678', '011-12345678', ?, ?, ?, ?)`,
-        x.role, x.fullName, x.email, x.campusId, x.department, bcrypt.hashSync(x.password, BCRYPT_ROUNDS), ts(-40));
-    }
-
-    const trust = async (user, delta, reason, refType, at) => {
-      const { trust_points } = await db.get('SELECT trust_points FROM users WHERE id = ?', user);
-      const balance = trust_points + delta;
-      await db.run('UPDATE users SET trust_points = ? WHERE id = ?', balance, user);
-      await db.run('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, created_at) VALUES (?, ?, ?, ?, ?, ?)', user, delta, balance, reason, refType, at);
-    };
-
-    // Daniel has a poor record, so his account starts flagged for the admin to review.
-    await trust(u.daniel, -config.TRUST_PENALTY.damage, 'Confirmed violation: damaged item', 'dispute', ts(-25));
-    await trust(u.daniel, -config.TRUST_PENALTY.lost, 'Confirmed violation: lost item', 'dispute', ts(-18));
-    await trust(u.daniel, config.TRUST_BONUS_ON_TIME, 'Returned on time', 'loan', ts(-15));
-    await trust(u.daniel, 3, '5★ rating received', 'review', ts(-15));
-    await db.run('UPDATE users SET flagged = 1, flagged_at = ? WHERE id = ?', ts(-18), u.daniel);
-    await db.run(`INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, 'manage-users.html?filter=flagged')`,
-      u.admin, 'Account flagged', 'Daniel Tan dropped below 50 Trust Points and needs review.');
-  });
-
-  console.log('Seeded demo accounts:');
-  DEMO_USERS.forEach(x => console.log(`  ${x.role.padEnd(8)} ${x.email.padEnd(28)} ${x.password}`));
-}
-
-/** Create missing tables (safe to run on every start), then seed demo data if asked. */
-const ready = (async () => {
-  await driver.exec(SCHEMA);
-  if (SEED_DEMO) await seed();
-})();
+/** Create missing tables (safe to run on every start). The site starts empty:
+ *  register the first admin with ADMIN_SECRET_CODE. */
+const ready = driver.exec(SCHEMA);
 ready.catch(err => console.error('[db] setup failed:', err.message));
 
-module.exports = { db, ready, BCRYPT_ROUNDS, DEMO_USERS, SEED_DEMO };
+module.exports = { db, ready, BCRYPT_ROUNDS };

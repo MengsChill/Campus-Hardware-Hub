@@ -39,10 +39,6 @@
           <p>Use your campus email.</p>
         </div>
 
-        <div class="demo-notice" id="demoNotice" hidden>
-          <span><strong>Demo site.</strong> Data resets from time to time, so don't store anything important.</span>
-        </div>
-
         <div class="form-alert" id="loginAlert" role="alert" hidden></div>
 
         <form id="loginForm" onsubmit="handleLogin(event)" novalidate>
@@ -108,11 +104,6 @@
 
         </form>
 
-        <div class="demo-accounts" id="demoAccounts" hidden>
-          <p>Just looking? Sign in as a demo user:</p>
-          <div class="demo-account-list" id="demoAccountList"></div>
-        </div>
-
         <p class="secure-note">Protected by encrypted passwords and automatic lockout after 5 failed attempts.</p>
 
       </div>
@@ -153,7 +144,7 @@
         <h3>Check your email</h3>
         <p id="resetSentText">Enter the 6-digit code and choose a new password.</p>
         <div class="dev-code" id="devCodeBox" hidden>
-          <span>Demo mode (no email service): your code is <strong id="devCode"></strong></span>
+          <span>Local testing (no email service): your code is <strong id="devCode"></strong></span>
         </div>
         <form onsubmit="submitNewPassword(event)" novalidate>
           <div class="form-group">
