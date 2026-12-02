@@ -89,6 +89,7 @@ function loanCard(loan) {
 
 /** Phone, WhatsApp and email of the other party, one row each. */
 function contactRows(person) {
+  const { esc } = App;
   const wa = (person.whatsapp || '').replace(/\D/g, '').replace(/^0/, '60');
   return [
     person.phone ? `<dt>Phone</dt><dd><a href="tel:${esc(person.phone)}">${esc(person.phone)}</a></dd>` : '',
