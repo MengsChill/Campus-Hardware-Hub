@@ -129,15 +129,6 @@ App.ready(async user => {
         isAdmin ? '' : '<a href="my-tools.html?new=1" class="btn-primary"><i class="fa-solid fa-plus"></i> List Hardware</a>')}</div>`;
   bindToolTiles(tools, () => location.reload());
 
-  /* Notifications */
-  document.getElementById('notifList').innerHTML = data.notifications.length
-    ? data.notifications.map(n => `
-        <a href="${esc(n.link || 'notifications.html')}" class="notif-item ${n.read ? '' : 'unread'}">
-          <div class="notif-icon" style="background:var(--blue-pale);color:var(--blue-primary);"><i class="fa-solid ${esc(n.icon)}"></i></div>
-          <div class="notif-info"><div class="notif-title">${esc(n.title)}</div><div class="notif-body">${esc(n.body)}</div><div class="notif-time">${App.timeAgo(n.createdAt)}</div></div>
-        </a>`).join('')
-    : App.emptyState('fa-bell-slash', 'No notifications yet.');
-
   /* Activity */
   document.getElementById('activityFeed').innerHTML = data.activity.length
     ? data.activity.map(a => {

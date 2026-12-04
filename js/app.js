@@ -23,7 +23,6 @@ const App = (() => {
       { page: 'history',       icon: 'fa-clock-rotate-left', label: 'History & Reviews' },
       { section: 'Account' },
       { page: 'disputes',      icon: 'fa-scale-balanced',    label: 'Disputes', badge: 'disputes' },
-      { page: 'notifications', icon: 'fa-bell',              label: 'Notifications', badge: 'unread' },
       { page: 'profile',       icon: 'fa-user',              label: 'My Profile' },
     ],
     admin: [
@@ -37,20 +36,8 @@ const App = (() => {
       { page: 'disputes',      icon: 'fa-scale-balanced',    label: 'Disputes', badge: 'disputes' },
       { page: 'reports',       icon: 'fa-chart-column',      label: 'Reports' },
       { section: 'Account' },
-      { page: 'notifications', icon: 'fa-bell',              label: 'Notifications', badge: 'unread' },
       { page: 'profile',       icon: 'fa-user',              label: 'My Profile' },
     ],
-  };
-
-  // Pages shown as quick-switch tabs in the top header.
-  // Short labels keep the strip on one line; the full name shows on hover.
-  const QUICK = {
-    student: ['dashboard', 'catalog', 'chat', 'my-loans', 'my-tools', 'requests', 'notifications'],
-    admin:   ['dashboard', 'catalog', 'manage-users', 'manage-tools', 'bookings', 'disputes', 'reports'],
-  };
-  const QUICK_LABEL = {
-    catalog: 'Browse', 'my-loans': 'Bookings', 'my-tools': 'Listings', requests: 'Requests',
-    notifications: 'Notification', 'manage-users': 'Users', 'manage-tools': 'Listings', bookings: 'Bookings',
   };
 
   /* ── Formatting helpers ─────────────────────────── */
@@ -706,7 +693,6 @@ const App = (() => {
   /* ── Shell (sidebar + topbar) ───────────────────── */
   function renderShell(user) {
     const page = document.body.dataset.page;
-    const title = document.body.dataset.title || document.title.split('–')[0].trim();
 
     const nav = NAV[user.role === 'admin' ? 'admin' : 'student'].map(item => item.section
       ? `<div class="nav-section-label">${item.section}</div>`
@@ -735,31 +721,17 @@ const App = (() => {
     document.body.insertBefore(overlay, main);
     document.body.insertBefore(sidebar, overlay);
 
-    const role = user.role === 'admin' ? 'admin' : 'student';
-    const quickTabs = QUICK[role].map(key => {
-      const item = NAV[role].find(n => n.page === key);
-      if (!item) return '';
-      const active = item.page === page;
-      return `<a href="${item.page}.html" class="quick-tab ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${esc(item.label)}">
-                <i class="fa-solid ${item.icon}" aria-hidden="true"></i><span>${QUICK_LABEL[item.page] || item.label}</span>
-                ${item.badge ? `<span class="nav-count" data-badge="${item.badge}" hidden></span>` : ''}
-              </a>`;
-    }).join('');
-
     const topbar = document.createElement('header');
     topbar.className = 'topbar';
     topbar.innerHTML = `
       <div class="topbar-left">
         <button class="hamburger" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
-        <div class="breadcrumb"><span>Home</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i><span class="active">${esc(title)}</span></div>
-      </div>
-      <div class="topbar-center">
-        <nav class="quick-tabs" aria-label="Quick navigation">${quickTabs}</nav>
+        <a href="dashboard.html" class="topbar-home"${page === 'dashboard' ? ' aria-current="page"' : ''}>Home</a>
       </div>
       <div class="topbar-right">
         ${user.role === 'student' ? `<span class="topbar-trust" title="Your Trust Points">${trustBadge(user.trustPoints)}</span>` : ''}
-        <a href="notifications.html" class="topbar-icon-btn" aria-label="Notifications">
-          <i class="fa-solid fa-bell"></i><span class="icon-badge" data-badge="unread" hidden></span>
+        <a href="notifications.html" class="topbar-icon-btn" aria-label="Notifications" title="Notifications"${page === 'notifications' ? ' aria-current="page"' : ''}>
+          <i class="fa-solid fa-bell" aria-hidden="true"></i><span class="icon-badge" data-badge="unread" hidden></span>
         </a>
         <div class="user-menu" id="userMenu">
           <button class="user-avatar-btn" data-toggle-user aria-label="User menu" aria-haspopup="true">
@@ -772,16 +744,12 @@ const App = (() => {
           </button>
           <div class="user-dropdown">
             <a href="profile.html" class="dropdown-item"><i class="fa-solid fa-user"></i> My Profile</a>
-            <a href="notifications.html" class="dropdown-item"><i class="fa-solid fa-bell"></i> Notifications</a>
             <div class="dropdown-divider"></div>
             <button class="dropdown-item danger" data-logout><i class="fa-solid fa-right-from-bracket"></i> Log Out</button>
           </div>
         </div>
       </div>`;
     main.insertBefore(topbar, main.firstChild);
-    // Keep the current page's tab visible when the strip has to scroll.
-    const activeTab = topbar.querySelector('.quick-tab.active');
-    if (activeTab) activeTab.scrollIntoView({ inline: 'center', block: 'nearest' });
 
     if (!document.getElementById('toast')) {
       const toast = document.createElement('div');
