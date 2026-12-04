@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Profile – Campus Hardware Lending System</title>
+  <meta name="theme-color" content="#1565C0" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="dashboard-page" data-page="profile" data-title="My Profile">
+
+  <!-- Sidebar and top bar are added by js/app.js -->
+  <div class="main-content" id="mainContent">
+    <main class="page-body">
+      <div class="page-header">
+        <div>
+          <h1>My Profile</h1>
+          <p>Your details, Trust Points, reviews and password.</p>
+        </div>
+        <div class="page-actions"></div>
+      </div>
+
+      <div class="profile-grid">
+        <div class="dash-card profile-card">
+          <div id="avatarUpload"></div>
+          <div class="avatar-actions">
+            <button type="button" class="btn-sm primary" id="avatarPickBtn">Upload photo</button>
+            <button type="button" class="btn-sm danger" id="avatarRemoveBtn" hidden>Remove photo</button>
+          </div>
+          <p class="field-hint avatar-hint">JPG, PNG or WebP, up to 10 MB.</p>
+          <div class="profile-name" id="profileName"></div>
+          <div class="profile-email" id="profileEmail"></div>
+          <div id="profileRole"></div>
+          <p class="field-hint" id="profileSince" style="margin-top:8px;"></p>
+          <div class="profile-stats" id="profileStats"></div>
+          <p class="field-hint" style="margin-top:14px;">Your photo and Trust Points are shown to students you rent from or lend to.</p>
+        </div>
+
+        <div class="stack">
+          <form class="dash-card" id="profileForm" novalidate>
+            <div class="card-header"><h3>Personal details</h3></div>
+            <div class="form-grid">
+              <div class="form-group span-2">
+                <label for="pName">Full name</label>
+                <input id="pName" class="form-control" maxlength="80" autocomplete="name" />
+                <span class="error-msg" id="pNameErr"></span>
+              </div>
+              <div class="form-group">
+                <label for="pEmail">Email <span class="muted">(cannot be changed)</span></label>
+                <input id="pEmail" class="form-control" readonly />
+              </div>
+              <div class="form-group">
+                <label for="pCampusId">Campus ID</label>
+                <input id="pCampusId" class="form-control" readonly />
+              </div>
+              <div class="form-group">
+                <label for="pPhone">Phone number</label>
+                <input id="pPhone" class="form-control" type="tel" autocomplete="tel" />
+                <span class="error-msg" id="pPhoneErr"></span>
+              </div>
+              <div class="form-group span-2">
+                <label for="pDepartment">Programme</label>
+                <select id="pDepartment" class="form-control"></select>
+                <span class="error-msg" id="pDepartmentErr"></span>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary"><span class="btn-text">Save Changes</span></button>
+          </form>
+
+          <section class="dash-card" id="trustPanel"></section>
+
+          <form class="dash-card" id="passwordForm" novalidate>
+            <div class="card-header"><h3>Change password</h3></div>
+            <div class="form-group">
+              <label for="currentPassword">Current password</label>
+              <div class="input-wrapper">
+                <input type="password" id="currentPassword" autocomplete="current-password" />
+                <button type="button" class="toggle-pw" onclick="togglePassword('currentPassword', this)" aria-label="Show password">Show</button>
+              </div>
+              <span class="error-msg" id="currentPasswordErr"></span>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="newPassword">New password</label>
+                <div class="input-wrapper">
+                  <input type="password" id="newPassword" autocomplete="new-password" maxlength="64" />
+                  <button type="button" class="toggle-pw" onclick="togglePassword('newPassword', this)" aria-label="Show password">Show</button>
+                </div>
+                <span class="caps-warning" data-for="newPassword" hidden>Caps Lock is on</span>
+                <span class="error-msg" id="newPasswordErr"></span>
+              </div>
+              <div class="form-group">
+                <label for="confirmNewPassword">Confirm new password</label>
+                <div class="input-wrapper">
+                  <input type="password" id="confirmNewPassword" autocomplete="new-password" maxlength="64" />
+                </div>
+                <span class="error-msg" id="confirmNewPasswordErr"></span>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary"><span class="btn-text">Update Password</span></button>
+          </form>
+
+          <section class="dash-card danger-zone">
+            <div class="card-header"><h3>Deactivate account</h3></div>
+            <p style="font-size:13px;color:var(--gray-500);margin-bottom:12px;">You can deactivate your account when you have no bookings in progress and no unresolved disputes. Your listings will be removed.</p>
+            <button type="button" class="btn-secondary" id="deactivateBtn" style="color:#DC2626;">Deactivate my account</button>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/password-rules.js"></script>
+  <script src="js/field-rules.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pages/profile.js"></script>
+</body>
+</html>

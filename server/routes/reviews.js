@@ -5,7 +5,7 @@
 const express = require('express');
 const { db } = require('../db');
 const {
-  config, cleanMultiline, cleanText, fail, imageUrl, transaction, ratingSummary,
+  config, cleanMultiline, cleanText, fail, handle, imageUrl, transaction, ratingSummary,
   requireAuth, requireStudent, requireAdmin, notify, adjustTrust, canRateInChat,
 } = require('../helpers');
 
@@ -39,21 +39,21 @@ const REVIEW_SELECT = `
   LEFT JOIN loans l ON l.id = r.loan_id LEFT JOIN tools t ON t.id = l.tool_id`;
 
 /* ── Read ─────────────────────────────────────────── */
-router.get('/', requireAuth, (req, res) => {
+router.get('/', requireAuth, handle(async (req, res) => {
   let rows, summary;
   if (req.query.userId) {
-    rows = db.prepare(`${REVIEW_SELECT} WHERE r.target_type = 'user' AND r.target_user_id = ? AND r.removed = 0 ORDER BY r.id DESC`).all(Number(req.query.userId));
-    summary = ratingSummary("target_type = 'user' AND target_user_id = ?", Number(req.query.userId));
+    rows = await db.all(`${REVIEW_SELECT} WHERE r.target_type = 'user' AND r.target_user_id = ? AND r.removed = 0 ORDER BY r.id DESC`, Number(req.query.userId));
+    summary = await ratingSummary("target_type = 'user' AND target_user_id = ?", Number(req.query.userId));
   } else if (req.query.toolId) {
-    rows = db.prepare(`${REVIEW_SELECT} WHERE r.target_type = 'tool' AND r.tool_id = ? AND r.removed = 0 ORDER BY r.id DESC`).all(Number(req.query.toolId));
-    summary = ratingSummary("target_type = 'tool' AND tool_id = ?", Number(req.query.toolId));
+    rows = await db.all(`${REVIEW_SELECT} WHERE r.target_type = 'tool' AND r.tool_id = ? AND r.removed = 0 ORDER BY r.id DESC`, Number(req.query.toolId));
+    summary = await ratingSummary("target_type = 'tool' AND tool_id = ?", Number(req.query.toolId));
   } else fail(400, 'Specify userId or toolId.');
   res.json({ reviews: rows.map(r => serialize(r, req.user)), summary });
-});
+}));
 
 /* ── Create / update (one per person or item per booking) ── */
-router.post('/', requireStudent, (req, res) => {
-  const loan = db.prepare(`SELECT l.*, t.name AS tool_name FROM loans l JOIN tools t ON t.id = l.tool_id WHERE l.id = ?`).get(Number(req.body?.loanId));
+router.post('/', requireStudent, handle(async (req, res) => {
+  const loan = await db.get(`SELECT l.*, t.name AS tool_name FROM loans l JOIN tools t ON t.id = l.tool_id WHERE l.id = ?`, Number(req.body?.loanId));
   if (!loan || ![loan.borrower_id, loan.owner_id].includes(req.user.id)) fail(404, 'Booking not found.');
   if (loan.status !== 'completed') fail(409, 'You can rate a booking after it is completed.');
 
@@ -69,15 +69,15 @@ router.post('/', requireStudent, (req, res) => {
   const comment = cleanMultiline(req.body?.comment, 600);
   const targetUser = isBorrower ? loan.owner_id : loan.borrower_id;
 
-  const existing = db.prepare('SELECT * FROM reviews WHERE loan_id = ? AND reviewer_id = ? AND target_type = ?').get(loan.id, req.user.id, targetType);
+  const existing = await db.get('SELECT * FROM reviews WHERE loan_id = ? AND reviewer_id = ? AND target_type = ?', loan.id, req.user.id, targetType);
   if (fromChat && existing) fail(409, 'You already rated this booking.');
   if (existing?.removed) fail(409, 'This review was removed by an admin and cannot be edited.');
   if (existing && editableUntil(existing.created_at) <= new Date()) fail(409, `Reviews can only be edited within ${config.REVIEW_EDIT_DAYS} days.`);
 
-  const message = transaction(() => {
+  const message = await transaction(async () => {
     if (targetType === 'tool') {
-      if (existing) db.prepare("UPDATE reviews SET rating = ?, comment = ?, updated_at = datetime('now') WHERE id = ?").run(rating, comment, existing.id);
-      else db.prepare("INSERT INTO reviews (loan_id, reviewer_id, target_type, tool_id, rating, comment) VALUES (?, ?, 'tool', ?, ?, ?)").run(loan.id, req.user.id, loan.tool_id, rating, comment);
+      if (existing) await db.run("UPDATE reviews SET rating = ?, comment = ?, updated_at = now_text() WHERE id = ?", rating, comment, existing.id);
+      else await db.run("INSERT INTO reviews (loan_id, reviewer_id, target_type, tool_id, rating, comment) VALUES (?, ?, 'tool', ?, ?, ?)", loan.id, req.user.id, loan.tool_id, rating, comment);
       return existing ? 'Item review updated.' : 'Thanks for rating the item.';
     }
 
@@ -85,46 +85,45 @@ router.post('/', requireStudent, (req, res) => {
     const newBonus = bonusFor(rating);
     let reviewId;
     if (existing) {
-      db.prepare("UPDATE reviews SET rating = ?, comment = ?, bonus_points = ?, updated_at = datetime('now') WHERE id = ?").run(rating, comment, newBonus, existing.id);
+      await db.run("UPDATE reviews SET rating = ?, comment = ?, bonus_points = ?, updated_at = now_text() WHERE id = ?", rating, comment, newBonus, existing.id);
       reviewId = existing.id;
       const delta = newBonus - existing.bonus_points;
-      if (delta) adjustTrust(targetUser, delta, `Rating changed from ${existing.rating}★ to ${rating}★`, 'review', reviewId);
+      if (delta) await adjustTrust(targetUser, delta, `Rating changed from ${existing.rating}★ to ${rating}★`, 'review', reviewId);
     } else {
-      reviewId = Number(db.prepare("INSERT INTO reviews (loan_id, reviewer_id, target_type, target_user_id, rating, comment, bonus_points) VALUES (?, ?, 'user', ?, ?, ?, ?)")
-        .run(loan.id, req.user.id, targetUser, rating, comment, newBonus).lastInsertRowid);
-      if (newBonus) adjustTrust(targetUser, newBonus, `${rating}★ rating received`, 'review', reviewId);
-      else notify(targetUser, 'New rating', `${req.user.full_name} rated you ${rating}★ for ${loan.tool_name}.`, 'fa-star', 'profile.html');
+      reviewId = await db.insert("INSERT INTO reviews (loan_id, reviewer_id, target_type, target_user_id, rating, comment, bonus_points) VALUES (?, ?, 'user', ?, ?, ?, ?)", loan.id, req.user.id, targetUser, rating, comment, newBonus);
+      if (newBonus) await adjustTrust(targetUser, newBonus, `${rating}★ rating received`, 'review', reviewId);
+      else await notify(targetUser, 'New rating', `${req.user.full_name} rated you ${rating}★ for ${loan.tool_name}.`, 'profile.html');
     }
     const wasLow = existing && existing.rating <= config.LOW_RATING_WARNING_AT;
     if (rating <= config.LOW_RATING_WARNING_AT && !wasLow) {
-      notify(targetUser, 'Reputation warning', `You received a ${rating}★ rating for ${loan.tool_name}. Repeated low ratings may affect your standing in the community.`, 'fa-triangle-exclamation', 'profile.html');
+      await notify(targetUser, 'Reputation warning', `You received a ${rating}★ rating for ${loan.tool_name}. Repeated low ratings may affect your standing in the community.`, 'profile.html');
     }
     return existing ? 'Review updated.' : 'Thanks for your review.';
   });
   res.json({ message });
-});
+}));
 
 /* ── Admin moderation ─────────────────────────────── */
-router.post('/:id/hide', requireAdmin, (req, res) => {
-  const review = db.prepare('SELECT * FROM reviews WHERE id = ? AND removed = 0').get(Number(req.params.id));
+router.post('/:id/hide', requireAdmin, handle(async (req, res) => {
+  const review = await db.get('SELECT * FROM reviews WHERE id = ? AND removed = 0', Number(req.params.id));
   if (!review) fail(404, 'Review not found.');
   const hidden = req.body?.hidden !== false;
-  db.prepare('UPDATE reviews SET comment_hidden = ? WHERE id = ?').run(hidden ? 1 : 0, review.id);
-  if (hidden) notify(review.reviewer_id, 'Review comment hidden', 'An admin hid the comment on one of your reviews because it broke the community rules. Your star rating still counts.', 'fa-eye-slash');
+  await db.run('UPDATE reviews SET comment_hidden = ? WHERE id = ?', hidden ? 1 : 0, review.id);
+  if (hidden) await notify(review.reviewer_id, 'Review comment hidden', 'An admin hid the comment on one of your reviews because it broke the community rules. Your star rating still counts.');
   res.json({ message: hidden ? 'Comment hidden. The star rating and any bonus it earned are kept.' : 'Comment is visible again.' });
-});
+}));
 
-router.delete('/:id', requireAdmin, (req, res) => {
-  const review = db.prepare('SELECT * FROM reviews WHERE id = ? AND removed = 0').get(Number(req.params.id));
+router.delete('/:id', requireAdmin, handle(async (req, res) => {
+  const review = await db.get('SELECT * FROM reviews WHERE id = ? AND removed = 0', Number(req.params.id));
   if (!review) fail(404, 'Review not found.');
   const reason = cleanText(req.body?.reason, 200);
   if (reason.length < 3) fail(400, 'Give a reason (e.g. fake or spam).', { reason: 'Enter a reason.' });
-  transaction(() => {
-    db.prepare('UPDATE reviews SET removed = 1, removed_reason = ?, bonus_points = 0 WHERE id = ?').run(reason, review.id);
-    if (review.bonus_points && review.target_user_id) adjustTrust(review.target_user_id, -review.bonus_points, 'Bonus reversed: a review you received was removed', 'review', review.id);
+  await transaction(async () => {
+    await db.run('UPDATE reviews SET removed = 1, removed_reason = ?, bonus_points = 0 WHERE id = ?', reason, review.id);
+    if (review.bonus_points && review.target_user_id) await adjustTrust(review.target_user_id, -review.bonus_points, 'Bonus reversed: a review you received was removed', 'review', review.id);
   });
-  notify(review.reviewer_id, 'Review removed', `An admin removed one of your reviews. Reason: ${reason}`, 'fa-trash');
+  await notify(review.reviewer_id, 'Review removed', `An admin removed one of your reviews. Reason: ${reason}`);
   res.json({ message: `Review removed and excluded from the average${review.bonus_points ? `; ${review.bonus_points} bonus Trust Points reversed` : ''}.` });
-});
+}));
 
 module.exports = { router, serialize, REVIEW_SELECT };

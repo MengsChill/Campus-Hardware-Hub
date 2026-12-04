@@ -1,5 +1,5 @@
 /* ============================================================
-   Production / demo-mode settings, as deployed on Render.
+   Production settings, as deployed on Render.
    Starts a real server process so NODE_ENV is applied from boot.
    ============================================================ */
 
@@ -17,9 +17,9 @@ const base = `http://127.0.0.1:${PORT}`;
 let child;
 
 before(async () => {
-  const env = { ...process.env, NODE_ENV: 'production', DEMO_MODE: 'true', PORT: String(PORT),
+  const env = { ...process.env, NODE_ENV: 'production', PORT: String(PORT),
                 DATA_DIR: path.join(tmp, 'data'), UPLOAD_DIR: path.join(tmp, 'uploads') };
-  delete env.SMTP_HOST;
+  for (const key of ['SMTP_HOST', 'DATABASE_URL', 'SUPABASE_URL']) delete env[key];
   child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'server.js')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve, reject) => {
     child.stdout.on('data', chunk => { if (String(chunk).includes('running at')) resolve(); });
@@ -33,17 +33,6 @@ after(async () => {
     await stopped;
   }
   fs.rmSync(tmp, { recursive: true, force: true });
-});
-
-test('demo mode exposes demo accounts that can sign in', async () => {
-  const config = await (await fetch(base + '/api/auth/config')).json();
-  assert.equal(config.demo, true);
-  assert.equal(config.demoAccounts.length, 4);
-  const admin = config.demoAccounts.find(a => a.role === 'admin');
-  const res = await fetch(base + '/api/auth/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: admin.email, password: admin.password }),
-  });
-  assert.equal(res.status, 200);
 });
 
 test('without an email service, password reset is switched off and never leaks a code', async () => {

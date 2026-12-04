@@ -7,45 +7,53 @@ that rise and fall with their behaviour.
 
 ## Running it
 
-Requires **Node.js 22.13 or newer** (uses the built-in `node:sqlite`).
+Requires **Node.js 22.13 or newer**.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev                          # local database in data/, photos in uploads/
+npm run dev:supabase                 # use the shared Supabase database (needs a .env file)
 ```
 
-The database (`data/campus.db`) and uploaded photos (`uploads/`) are created on first run.
-Delete both folders to start again with fresh demo data.
+The data is stored in **Supabase** (PostgreSQL + Storage) when `DATABASE_URL` is set, so the
+Render link keeps everything permanently. Without it, the app uses a private local database
+in `data/pglite` and photos in `uploads/`. Delete both folders to start again from empty.
+
+To use Supabase on your laptop, put the settings below in a `.env` file. Never commit `.env`.
+
+**First admin:** the site starts with no accounts. Register, choose **Admin**, and enter the
+admin secret code (`ADMIN_SECRET_CODE`; on Render it is under the service's **Environment** tab).
+
+No hardware is listed at the start. Add items through **My Listings → Add a listing**.
 
 ```bash
-npm test           # API tests on a temporary database (escrow flow, auth, paging, demo mode)
+npm test           # API tests on a temporary local database (escrow flow, auth, paging)
 ```
 
 ### Settings (environment variables)
 
 | Variable | Purpose |
 |----------|---------|
-| `DEMO_MODE=true` | Public demo: shows a "data resets" notice and one-click demo sign-in buttons |
+| `DATABASE_URL` | Supabase **Session pooler** connection string. Unset = local database |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Store photos in a private Supabase Storage bucket (`uploads`). Unset = local `uploads/` folder |
 | `ADMIN_SECRET_CODE` | Secret code required to register an admin account |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Email password-reset codes. Without `SMTP_HOST`, production hides "Forgot password?"; locally the code is shown on screen |
-| `DATA_DIR`, `UPLOAD_DIR` | Where the database and photos are stored |
+| `DATA_DIR`, `UPLOAD_DIR` | Where the local database and photos are stored (when Supabase is not used) |
 
 ### Deploying on Render
 
-`render.yaml` uses the **free plan**, which has no persistent disk: the database and photos
-reset to the demo data whenever the service restarts or wakes from sleep. `DEMO_MODE` is on so
-users are told this. For permanent data, switch to a paid plan and mount a disk at `DATA_DIR`
-and `UPLOAD_DIR`.
+`render.yaml` uses the **free plan**. Render's own disk is wiped on every restart, so all
+data and photos live in Supabase instead. `DATABASE_URL`, `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are stored in the Render environment group **Campus Hardware Hub**,
+which `render.yaml` links to the service. The tables and the photo bucket are created
+automatically on first start.
 
-### Demo accounts
+The service runs in **Singapore**, the same region as the Supabase project. Every page makes
+several database queries, so the two must stay close together for the site to feel fast.
 
-| Role    | Email                        | Password         | Notes |
-|---------|------------------------------|------------------|-------|
-| Admin   | `admin@admin.com`            | `Admin#Lab2026`  | |
-| Student | `ahmad@student.tarc.edu.my`  | `Borrow#Tools26` | Has a paid booking waiting for Sara |
-| Student | `sara@student.tarc.edu.my`   | `Lend#Gadget26`  | Lender of that booking |
-| Student | `daniel@student.tarc.edu.my` | `Probe#Scope26`  | 45 Trust Points (flagged) with an open dispute |
+### Testing
 
+The site starts with no accounts or hardware: register them through the website.
 **Admin registration secret code:** `CHH-ADMIN-2026` (change it with the `ADMIN_SECRET_CODE`
 environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
 `4000 0000 0000 0002` (declined) – any future expiry and any 3-digit CVC.
@@ -54,7 +62,7 @@ environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
 
 | # | Module | Where | Create / Read / Update / Delete + unique feature |
 |---|--------|-------|-----------------------------------------------|
-| 1 | User Authentication & Profile | `register.html`, `profile.html`, admin **Manage Users** | Register students (university email enforced) or admins (server-checked secret code, 5 tries then 15-min lock) · view profile, role, active bookings, Trust Points & history · update profile, phone, WhatsApp, password · deactivate own account when nothing is in progress · **accounts below 50 Trust Points are auto-flagged; admin suspends or clears** |
+| 1 | User Authentication & Profile | `register.html`, `profile.html`, admin **Manage Users** | Register students (university email enforced) or admins (server-checked secret code, 5 tries then 15-min lock) · view profile, role, active bookings, Trust Points & history · update profile, phone, password · deactivate own account when nothing is in progress · **accounts below 50 Trust Points are auto-flagged; admin suspends or clears** |
 | 2 | Hardware Inventory & Listing | **My Listings**, **Browse Hardware** | Add listings with up to 5 photos, category, specs, condition, daily rate, deposit · search/filter by category, price, availability, condition · edit details/photos/price, mark *Available* or *Under Maintenance* (*On Loan* is automatic) · remove with a reason · **per-item rate and deposit** |
 | 3 | Booking & Online Payment | tool details → **Checkout**, **My Bookings**, **Lending Requests** | Choose dates, propose handover time & place, see the total, pay rental + deposit (simulated gateway) · view status, receipt, handover details · lender accepts or counter-proposes · either side cancels before handover (full refund, kept in history) · **escrow, structured counter-offers with automatic refund on decline, in-booking chat** |
 | 4 | Handover Verification & Status Tracking | booking cards | 4-digit PIN issued to the borrower when the booking is confirmed · stage tracker (Payment completed → Handed over → Returned, pending inspection → Completed) · lender enters the PIN at pickup; after the return the lender inspects and the deposit is refunded · admin/system voids meetups that never happened · **PIN releases the rental fee; deposit held until the return or dispute is settled** |
@@ -82,7 +90,7 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 
 ## Security
 
-- Passwords hashed with bcrypt; strength rules shared by browser and server (`js/password-rules.js`).
+- Passwords hashed with bcrypt; strength rules shared by browser and server (`public/js/password-rules.js`).
 - HttpOnly, SameSite session cookies; 5 failed logins lock an account for 15 minutes.
 - Every page and API route checks the session and role on the server; JSON-only API (CSRF defence).
 - Handover PIN compared in constant time, 5 wrong tries lock PIN entry for 15 minutes.
@@ -93,13 +101,18 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 
 ```
 server.js               Express app: pages, API mounting, background jobs
-server/config.js        All business rules (Trust Points, limits, windows, admin code)
-server/db.js            SQLite schema and demo data
-server/helpers.js       Sessions, guards, notifications, Trust Points, escrow ledger, uploads
-server/routes/          auth · tools · loans · disputes · reviews · account · admin
-js/app.js               App shell + shared UI (modals, uploads, chat, receipts, profiles)
-js/tools-ui.js          Listing cards and the booking form
-js/loans-ui.js          Booking cards and every workflow action
-js/pages/*.js           One script per page
-css/                    style.css (auth + theme) · dashboard.css (layout) · app.css (components)
+server/                 Back end
+  config.js             All business rules (Trust Points, limits, windows, admin code)
+  db.js                 PostgreSQL schema and query helpers
+  storage.js            Photo storage (Supabase Storage or local uploads/)
+  helpers.js            Sessions, guards, notifications, Trust Points, escrow ledger, uploads
+  routes/               auth · tools · loans · disputes · reviews · account · admin
+public/                 Front end (served to the browser)
+  *.html                One file per page
+  js/app.js             App shell + shared UI (modals, uploads, chat, receipts, profiles)
+  js/tools-ui.js        Listing cards and the booking form
+  js/loans-ui.js        Booking cards and every workflow action
+  js/pages/*.js         One script per page
+  css/                  style.css (auth + theme) · dashboard.css (layout) · app.css (components)
+tests/                  API and production-mode tests
 ```

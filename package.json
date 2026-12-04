@@ -4,6 +4,7 @@
   "description": "Campus Hardware & Tool Lending System",
   "scripts": {
     "dev": "node --watch --disable-warning=ExperimentalWarning server.js",
+    "dev:supabase": "node --watch --env-file=.env server.js",
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "test": "node --test --disable-warning=ExperimentalWarning tests/*.test.js"
   },
@@ -11,10 +12,14 @@
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "express": "^4.22.3",
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^6.9.16",
+    "pg": "^8.23.1"
   },
   "main": "server.js",
   "engines": {
     "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16"
   }
 }

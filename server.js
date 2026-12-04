@@ -1,6 +1,6 @@
 /* ============================================================
    Campus Hardware Lending System – Server
-   Express + SQLite (node:sqlite) + bcrypt + HttpOnly sessions
+   Express + PostgreSQL (Supabase) + bcrypt + HttpOnly sessions
    Run: npm run dev   →  http://localhost:3000
    ============================================================ */
 
@@ -8,8 +8,9 @@ const path    = require('node:path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 
-const { db } = require('./server/db');
-const { UPLOAD_DIR, HttpError, getSessionUser, now } = require('./server/helpers');
+const { db, ready } = require('./server/db');
+const storage = require('./server/storage');
+const { HttpError, getSessionUser, now } = require('./server/helpers');
 const auth    = require('./server/routes/auth');
 const tools   = require('./server/routes/tools');
 const loans   = require('./server/routes/loans');
@@ -19,11 +20,14 @@ const disputes = require('./server/routes/disputes');
 const reviews = require('./server/routes/reviews');
 
 const PORT = process.env.PORT || 3000;
-const ROOT = __dirname;
+const ROOT = path.join(__dirname, 'public');   // front-end files (HTML, CSS, JS)
 
 const app = express();
 app.disable('x-powered-by');
 app.use(cookieParser());
+
+// Wait for the database tables to exist before handling the first request.
+app.use((req, res, next) => ready.then(() => next(), next));
 
 app.use((req, res, next) => {
   res.set({
@@ -65,8 +69,8 @@ app.use('/api', (err, req, res, next) => {
 });
 
 /* ── Uploaded images (signed-in users only) ───────── */
-app.use('/uploads', (req, res, next) => (getSessionUser(req) ? next() : res.status(401).end()),
-  express.static(UPLOAD_DIR, { maxAge: '7d', immutable: true }));
+app.use('/uploads', (req, res, next) => getSessionUser(req).then(user => (user ? next() : res.status(401).end()), next),
+  storage.serve);
 
 /* ── Pages ────────────────────────────────────────── */
 const sendPage = name => (req, res) => res.sendFile(path.join(ROOT, name));
@@ -76,19 +80,20 @@ const ADMIN_PAGES   = ['manage-tools', 'manage-users', 'bookings', 'reports'];
 const SHARED_PAGES  = ['dashboard', 'catalog', 'disputes', 'notifications', 'profile'];
 
 // Signed in → skip the auth pages.
-const redirectIfSignedIn = (req, res, next) => (getSessionUser(req) ? res.redirect('/dashboard.html') : next());
+const redirectIfSignedIn = (req, res, next) => getSessionUser(req).then(user => (user ? res.redirect('/dashboard.html') : next()), next);
 
 // Pages behind the login; the Back button can't show them after logout.
-const guardPage = role => (req, res, next) => {
-  const user = getSessionUser(req);
+const guardPage = role => async (req, res, next) => {
+  let user;
+  try { user = await getSessionUser(req); } catch (err) { return next(err); }
   if (!user) return res.redirect('/login.html');
   if (role && user.role !== role) return res.redirect('/dashboard.html');
   res.set('Cache-Control', 'no-store');
   next();
 };
 
-// Signed out → landing page; signed in → straight to the dashboard.
-app.get(['/', '/index.html'], redirectIfSignedIn, sendPage('index.html'));
+// The site address opens the sign-in page (or the dashboard if already signed in).
+app.get(['/', '/index.html'], (req, res, next) => getSessionUser(req).then(user => res.redirect(user ? '/dashboard.html' : '/login.html'), next));
 app.get('/login.html',    redirectIfSignedIn, sendPage('login.html'));
 app.get('/register.html', redirectIfSignedIn, sendPage('register.html'));
 SHARED_PAGES.forEach(p  => app.get(`/${p}.html`, guardPage(null),      sendPage(`${p}.html`)));
@@ -99,13 +104,26 @@ app.use('/css', express.static(path.join(ROOT, 'css')));
 app.use('/js',  express.static(path.join(ROOT, 'js')));
 
 /* ── Background jobs ──────────────────────────────── */
-function start() {
-  loans.runJobs();
-  setInterval(() => {
-    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
-    db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').run(now());
-    loans.runJobs();
-  }, 5 * 60 * 1000).unref();
+async function jobs() {
+  try {
+    await db.run('DELETE FROM sessions WHERE expires_at <= ?', now());
+    await db.run('DELETE FROM password_resets WHERE expires_at <= ?', now());
+    await loans.runJobs();
+  } catch (err) {
+    console.error('[jobs]', err.message);
+  }
+}
+
+async function start() {
+  try {
+    await ready;
+    await storage.setup();
+  } catch (err) {
+    console.error('Could not start:', err.message);
+    process.exit(1);
+  }
+  await jobs();
+  setInterval(jobs, 5 * 60 * 1000).unref();
 
   app.listen(PORT, () => {
     console.log(`Campus Hardware Lending System running at http://localhost:${PORT}`);

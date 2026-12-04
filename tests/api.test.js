@@ -12,16 +12,35 @@ const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chh-test-'));
 process.env.DATA_DIR   = path.join(tmp, 'data');
 process.env.UPLOAD_DIR = path.join(tmp, 'uploads');
+// Always use a fresh local database and local photo folder, never the real Supabase project.
+delete process.env.DATABASE_URL;
+delete process.env.SUPABASE_URL;
 delete process.env.NODE_ENV;
 delete process.env.SMTP_HOST;
 
 const app = require('../server');
-const { db } = require('../server/db');
+const bcrypt = require('bcryptjs');
+const { db, ready } = require('../server/db');
+
+// The database starts empty, so the tests create their own accounts.
+const TEST_USERS = [
+  { role: 'admin',   fullName: 'System Admin',  email: 'admin@admin.com',            password: 'Admin#Lab2026',  campusId: 'ADMIN001',   department: 'admin' },
+  { role: 'student', fullName: 'Ahmad Ridhwan', email: 'ahmad@student.tarc.edu.my',  password: 'Borrow#Tools26', campusId: '21WMR12345', department: 'electrical' },
+  { role: 'student', fullName: 'Sara Wong',     email: 'sara@student.tarc.edu.my',   password: 'Lend#Gadget26',  campusId: '22WMR54321', department: 'cs' },
+  { role: 'student', fullName: 'Daniel Tan',    email: 'daniel@student.tarc.edu.my', password: 'Probe#Scope26',  campusId: '23WMR77777', department: 'mechanical' },
+];
+async function createTestUsers() {
+  for (const u of TEST_USERS) {
+    await db.insert(`INSERT INTO users (role, full_name, email, phone, campus_id, department, password_hash)
+                     VALUES (?, ?, ?, '011-12345678', ?, ?, ?)`,
+      u.role, u.fullName, u.email, u.campusId, u.department, bcrypt.hashSync(u.password, 4));
+  }
+}
 
 let server, base;
 after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
-  db.close();
+  await db.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -49,6 +68,8 @@ const PHOTO = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0
 
 let borrower, lender, admin, tool;
 before(async () => {
+  await ready;
+  await createTestUsers();
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -56,9 +77,16 @@ before(async () => {
   borrower = await signIn('ahmad@student.tarc.edu.my', 'Borrow#Tools26');
   lender   = await signIn('sara@student.tarc.edu.my', 'Lend#Gadget26');
   admin    = await signIn('admin@admin.com', 'Admin#Lab2026');
-  const { data } = await borrower('/api/tools?q=Arduino');
-  tool = data.tools.find(t => t.owner.name === 'Sara Wong' && t.availability === 'available');
-  assert.ok(tool, 'seeded Arduino listing');
+  // The database starts empty, so the lender lists a few items first.
+  const listing = name => ({
+    name, category: 'computing', condition: 'good', description: 'Test listing created by the API tests.',
+    specs: '', location: 'Block D, Library foyer', maxDays: 14, dailyRate: 4, deposit: 50,
+  });
+  for (const name of ['Arduino Uno Starter Kit', 'Raspberry Pi 4', 'ESP32 Dev Board']) {
+    const res = await lender('/api/tools', listing(name));
+    assert.equal(res.status, 201, `create ${name}`);
+    if (!tool) tool = res.data.tool;
+  }
 });
 
 async function book(days = 2) {
@@ -176,6 +204,38 @@ test('lender decline refunds the borrower in full', async () => {
   assert.equal(l.cost.escrow, 0);
 });
 
+test('profile photo: upload, replace and remove', async () => {
+  const fileOf = url => path.join(process.env.UPLOAD_DIR, url.replace('/uploads/', ''));
+  // Old files are deleted in the background, so give it a moment.
+  const waitGone = async file => { for (let i = 0; i < 20 && fs.existsSync(file); i++) await new Promise(r => setTimeout(r, 10)); };
+
+  // Upload
+  let res = await borrower('/api/me/avatar', { image: PHOTO });
+  assert.equal(res.status, 200);
+  const first = res.data.user.avatar;
+  assert.match(first, /^\/uploads\/avatars\//);
+  assert.ok(fs.existsSync(fileOf(first)), 'photo saved on disk');
+
+  // Replace: the new file is saved and the old one deleted
+  res = await borrower('/api/me/avatar', { image: PHOTO });
+  const second = res.data.user.avatar;
+  assert.notEqual(second, first);
+  await waitGone(fileOf(first));
+  assert.ok(!fs.existsSync(fileOf(first)), 'old photo deleted');
+
+  // A file that is not really an image is rejected
+  res = await borrower('/api/me/avatar', { image: 'data:image/jpeg;base64,' + Buffer.from('not a photo').toString('base64') });
+  assert.equal(res.status, 400);
+
+  // Remove
+  res = await borrower('/api/me/avatar', {}, 'DELETE');
+  assert.equal(res.status, 200);
+  assert.equal(res.data.user.avatar, null);
+  await waitGone(fileOf(second));
+  assert.ok(!fs.existsSync(fileOf(second)), 'photo file deleted');
+  assert.equal((await borrower('/api/auth/me')).data.user.avatar, null);
+});
+
 test('tool list supports paging', async () => {
   const all = (await borrower('/api/tools')).data;
   assert.ok(all.total >= 3);
@@ -196,8 +256,6 @@ test('role checks: students cannot use admin APIs or pages', async () => {
 test('sign-in config and password reset outside production', async () => {
   const config = await (await fetch(base + '/api/auth/config')).json();
   assert.equal(config.passwordReset, true);
-  assert.equal(config.demo, false);
-  assert.deepEqual(config.demoAccounts, []);
 
   const res = await fetch(base + '/api/auth/forgot', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'daniel@student.tarc.edu.my' }),
@@ -207,8 +265,45 @@ test('sign-in config and password reset outside production', async () => {
   assert.match(body.devCode, /^\d{6}$/);
 });
 
-test('visitors see the landing page', async () => {
+test('the site address opens sign-in, or the dashboard when signed in', async () => {
   const visitor = await fetch(base + '/', { redirect: 'manual' });
-  assert.equal(visitor.status, 200);
-  assert.match(await visitor.text(), /How a rental works/);
+  assert.equal(visitor.status, 302);
+  assert.equal(visitor.headers.get('location'), '/login.html');
+
+  const login = await fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'ahmad@student.tarc.edu.my', password: 'Borrow#Tools26' }),
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const member = await fetch(base + '/', { redirect: 'manual', headers: { Cookie: cookie } });
+  assert.equal(member.headers.get('location'), '/dashboard.html');
+});
+
+test('registration and profile updates enforce the field formats on the server', async () => {
+  const register = async body => {
+    const res = await fetch(base + '/api/auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json() };
+  };
+  const valid = {
+    role: 'student', fullName: 'Nur Aina binti Hassan', email: 'aina@student.tarc.edu.my', phone: '03-12345678',
+    campusId: '24wmr54321', department: 'cs', password: 'Solder#Iron2026',
+  };
+
+  const badFields = await register({ ...valid, fullName: 'Aina99', email: 'aina@gmail.com', campusId: 'ABCD', phone: '12345', department: 'medicine' });
+  assert.equal(badFields.status, 400);
+  assert.deepEqual(Object.keys(badFields.data.fields).sort(), ['campusId', 'department', 'email', 'fullName', 'phone']);
+
+  assert.equal((await register(valid)).status, 201, 'a correctly formatted student registers');
+  const stored = (await (await signIn('aina@student.tarc.edu.my', 'Solder#Iron2026'))('/api/me/profile')).data.user;
+  assert.equal(stored.campusId, '24WMR54321', 'IDs are stored in capitals');
+
+  const adminGmail = await register({ ...valid, role: 'admin', email: 'boss@gmail.com', campusId: 'T1234567', secretCode: 'CHH-ADMIN-2026' });
+  assert.equal(adminGmail.status, 400);
+  assert.ok(adminGmail.data.fields.email, 'admins need a staff email');
+
+  const profile = await borrower('/api/me/profile', { fullName: 'Ahmad Ridhwan', phone: '011-1234567', department: 'electrical' }, 'PUT');
+  assert.equal(profile.status, 400);
+  assert.deepEqual(Object.keys(profile.data.fields), ['phone']);
 });

@@ -3,14 +3,10 @@
    ============================================================ */
 
 module.exports = {
-  // Public demo deployment: shows a "data resets" notice and one-click demo
-  // sign-in buttons. Set DEMO_MODE=true (render.yaml does this).
-  DEMO_MODE: process.env.DEMO_MODE === 'true',
-
   /* Module 1 – accounts */
   STUDENT_DOMAIN: '@student.tarc.edu.my',
   // Admin registration secret. Set ADMIN_SECRET_CODE in the environment for a
-  // real deployment; the default below is for the demo only.
+  // real deployment; the default below is for local development only.
   ADMIN_SECRET_CODE: process.env.ADMIN_SECRET_CODE || 'CHH-ADMIN-2026',
   ADMIN_CODE_MAX_ATTEMPTS: 5,
   ADMIN_CODE_LOCK_MINUTES: 15,
