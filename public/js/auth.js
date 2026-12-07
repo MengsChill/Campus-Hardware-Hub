@@ -153,10 +153,6 @@ async function handleLogin(e) {
     const { ok, status, data } = await apiRequest('/api/auth/login', { email, password, remember });
 
     if (ok) {
-      try {
-        if (remember) localStorage.setItem('chh_remembered_email', email.toLowerCase());
-        else localStorage.removeItem('chh_remembered_email');
-      } catch { /* storage unavailable */ }
       showToast('Signed in. Opening your dashboard…', 'success');
       window.location.href = 'dashboard.html';
       return;
@@ -308,16 +304,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const pwInput    = document.getElementById('password');
   if (!emailInput || !pwInput) return;   // not the login page
 
-  try {
-    const rememberedEmail = localStorage.getItem('chh_remembered_email');
-    if (rememberedEmail) {
-      emailInput.value = rememberedEmail;
-      document.getElementById('rememberMe').checked = true;
-      pwInput.focus();
-    } else {
-      emailInput.focus();
-    }
-  } catch { emailInput.focus(); }
+  // Always start with an empty email box so the placeholder shows.
+  // Clear the email older versions saved to this browser.
+  try { localStorage.removeItem('chh_remembered_email'); } catch { /* storage unavailable */ }
+  emailInput.value = '';
+  emailInput.focus();
 
   emailInput.addEventListener('input', () => {
     if (!validateLoginEmail(emailInput.value.trim())) clearError('userEmail', false);

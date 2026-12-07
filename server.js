@@ -100,8 +100,8 @@ SHARED_PAGES.forEach(p  => app.get(`/${p}.html`, guardPage(null),      sendPage(
 STUDENT_PAGES.forEach(p => app.get(`/${p}.html`, guardPage('student'), sendPage(`${p}.html`)));
 ADMIN_PAGES.forEach(p   => app.get(`/${p}.html`, guardPage('admin'),   sendPage(`${p}.html`)));
 app.get(['/favicon.ico', '/favicon.svg'], (req, res) => res.type('image/svg+xml').sendFile(path.join(ROOT, 'favicon.svg')));
-app.use('/css', express.static(path.join(ROOT, 'css')));
-app.use('/js',  express.static(path.join(ROOT, 'js')));
+app.use('/css', express.static(path.join(ROOT, 'css'), { maxAge: 0 }));  // browsers re-check for updates
+app.use('/js',  express.static(path.join(ROOT, 'js'),  { maxAge: 0 }));
 
 /* ── Background jobs ──────────────────────────────── */
 async function jobs() {
