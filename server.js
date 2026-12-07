@@ -4,6 +4,10 @@
    Run: npm run dev   →  http://localhost:3000
    ============================================================ */
 
+// Dates like "today" and handover times are Malaysia time, whatever the host's clock is set to
+// (Render runs on UTC, 8 hours behind). Must be set before anything reads the clock.
+process.env.TZ = process.env.TZ || 'Asia/Kuala_Lumpur';
+
 const path    = require('node:path');
 const express = require('express');
 const cookieParser = require('cookie-parser');

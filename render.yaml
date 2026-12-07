@@ -18,6 +18,8 @@ services:
         value: 22.13.0
       - key: NODE_ENV
         value: production
+      - key: TZ
+        value: Asia/Kuala_Lumpur
       - key: ADMIN_SECRET_CODE
         generateValue: true
       - key: NODE_OPTIONS

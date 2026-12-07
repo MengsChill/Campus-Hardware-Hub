@@ -10,6 +10,7 @@ App.ready(async () => {
   if (!id) { root.innerHTML = App.emptyState('No booking selected.', '<a href="my-loans.html" class="btn-primary">My Bookings</a>'); return; }
 
   let loan, options;
+  let timer = null;   // payment countdown
   try {
     [{ loan }, options] = await Promise.all([App.api(`/api/loans/${id}`), App.api('/api/loans/payment/options')]);
   } catch (err) { root.innerHTML = App.emptyState(err.message); return; }
@@ -91,10 +92,10 @@ App.ready(async () => {
     timerEl.innerHTML = left
       ? `Complete payment within <strong>${m}:${String(s).padStart(2, '0')}</strong> or the booking is released.`
       : 'The payment window has expired. Please book again.';
-    if (!left) root.querySelector('#payBtn').disabled = true;
+    if (!left) { root.querySelector('#payBtn').disabled = true; clearInterval(timer); }
   };
   tick();
-  setInterval(tick, 1000);
+  timer = setInterval(tick, 1000);
 
   let method = 'card';
   root.querySelectorAll('[data-method]').forEach(tab => tab.addEventListener('click', () => {
@@ -143,6 +144,7 @@ App.ready(async () => {
   });
 
   function renderDone(paid, reference) {
+    clearInterval(timer);   // the countdown's elements are about to be replaced
     App.refreshCounts();
     root.innerHTML = paid ? `
       <div class="dash-card pay-success">

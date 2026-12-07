@@ -120,7 +120,7 @@ router.post('/', requireStudent, handle(async (req, res) => {
     const id = await db.insert('INSERT INTO disputes (loan_id, filed_by, against_id, type, description, claim_amount) VALUES (?, ?, ?, ?, ?, ?)', loan.id, req.user.id, loan.borrower_id, type, description, claim);
     await saveEvidence(id, req.user.id, evidence);
     await event(id, req.user.id, 'filed', `${TYPES[type]} · claim ${rm(claim)}`);
-    await setLoan(loan.id, { status: 'disputed' });
+    await setLoan(loan.id, { status: 'disputed' }, loan.status);
     await logEvent(loan.id, req.user.id, 'disputed', TYPES[type]);
     return id;
   });

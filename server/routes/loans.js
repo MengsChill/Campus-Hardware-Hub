@@ -149,14 +149,23 @@ async function findConflict(toolId, start, end, exceptId = 0) {
                      AND start_date < ? AND end_date > ?`, toolId, exceptId, end, start);
 }
 
-async function setLoan(loanId, fields) {
+/**
+ * Update a booking. Pass `fromStatus` when changing its status: the update only happens if the
+ * booking is still in that status, so two requests at the same moment (paying in two tabs,
+ * paying while cancelling) cannot both succeed. The loser gets a 409 and its transaction rolls back.
+ */
+async function setLoan(loanId, fields, fromStatus = null) {
   const sets = ["updated_at = now_text()"];
   const values = [];
   for (const [column, value] of Object.entries(fields)) {
     if (value === 'NOW') sets.push(`${column} = now_text()`);
     else { sets.push(`${column} = ?`); values.push(value); }
   }
-  await db.run(`UPDATE loans SET ${sets.join(', ')} WHERE id = ?`, ...values, loanId);
+  let where = 'id = ?';
+  values.push(loanId);
+  if (fromStatus) { where += ' AND status = ?'; values.push(fromStatus); }
+  const { changes } = await db.run(`UPDATE loans SET ${sets.join(', ')} WHERE ${where}`, ...values);
+  if (fromStatus && !changes) fail(409, 'This booking has already moved on. Refresh the page to see its current status.');
 }
 
 async function loadForAction(req, roles, statuses) {
@@ -185,8 +194,8 @@ function readHandover(body, startDate, endDate, errors) {
 
 /** Full refund + final status, used by cancel / decline / void. */
 async function closeWithRefund(row, status, actorId, reason, notifyText) {
+  await setLoan(row.id, { status, cancelled_by: actorId, cancel_reason: reason, pin: null }, row.status);
   const refund = await refundAll(row, reason);
-  await setLoan(row.id, { status, cancelled_by: actorId, cancel_reason: reason, pin: null });
   await db.run("UPDATE handover_proposals SET status = 'declined' WHERE loan_id = ? AND status = 'open'", row.id);
   await logEvent(row.id, actorId, status, refund ? `${reason} · ${rm(refund.amount)} refunded` : reason);
   const refundText = refund ? ` ${rm(refund.amount)} has been refunded to the borrower.` : '';
@@ -196,13 +205,13 @@ async function closeWithRefund(row, status, actorId, reason, notifyText) {
 
 /** Finish a returned booking: settle the deposit and apply Trust Point rules. */
 async function completeLoan(row, { deduction = 0, actorId = null, viaDispute = false } = {}) {
+  await setLoan(row.id, { status: 'completed', completed_at: 'NOW', inspected_at: row.inspected_at || 'NOW' }, row.status);
   const held = await escrowBalance(row.id);
   const toLender = Math.min(deduction, held);
   if (toLender > 0) await addTransaction(row.id, row.owner_id, 'deposit_deduction', toLender, 'DED', { note: 'Deducted from deposit' });
   const refund = held - toLender;
   if (refund > 0) await addTransaction(row.id, row.borrower_id, 'refund', refund, 'RFD', { note: 'Deposit refund' });
 
-  await setLoan(row.id, { status: 'completed', completed_at: 'NOW', inspected_at: row.inspected_at || 'NOW' });
   await logEvent(row.id, actorId, 'completed', refund ? `${rm(refund)} deposit refunded` : null);
 
   const late = row.returned_at && localDate(row.returned_at) > row.end_date;
@@ -361,6 +370,13 @@ router.get('/payment/options', requireStudent, handle(async (req, res) => {
 
 router.post('/:id/pay', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['borrower'], ['awaiting_payment']);
+  // The server enforces the payment window itself; the page's countdown is only a display,
+  // and the expiry job may not have run yet (it runs every few minutes, not while the server sleeps).
+  const deadline = Date.parse(row.created_at.replace(' ', 'T') + 'Z') + config.PAYMENT_WINDOW_MINUTES * 60000;
+  if (Date.now() > deadline) {
+    await skipIfMovedOn(() => expireUnpaid(row));
+    fail(409, 'The payment window has expired and this booking was released. Please book again.');
+  }
   const method = req.body?.method === 'fpx' ? 'fpx' : 'card';
   let last4 = null;
 
@@ -388,8 +404,8 @@ router.post('/:id/pay', requireStudent, handle(async (req, res) => {
 
   const total = row.rental_total + row.deposit;
   const reference = await transaction(async () => {
+    await setLoan(row.id, { status: 'pending', awaiting: 'lender', paid_at: 'NOW' }, 'awaiting_payment');
     const txRef = await addTransaction(row.id, row.borrower_id, 'payment', total, 'PAY', { method, last4, note: method === 'fpx' ? req.body.bank : null });
-    await setLoan(row.id, { status: 'pending', awaiting: 'lender', paid_at: 'NOW' });
     await logEvent(row.id, req.user.id, 'paid', `${rm(total)} held in escrow`);
     await notify(row.owner_id, 'New booking request', `${req.user.full_name} booked your ${row.tool_name} for ${row.start_date} → ${row.end_date} and paid ${rm(total)} into escrow.`, 'requests.html');
     return txRef;
@@ -409,7 +425,7 @@ router.post('/:id/accept', requireStudent, handle(async (req, res) => {
   const pin = String(crypto.randomInt(0, 10000)).padStart(4, '0');
   const note = cleanText(req.body?.note, 300) || row.owner_note;
   await transaction(async () => {
-    await setLoan(row.id, { status: 'confirmed', confirmed_at: 'NOW', pin, pin_attempts: 0, owner_note: note || null });
+    await setLoan(row.id, { status: 'confirmed', confirmed_at: 'NOW', pin, pin_attempts: 0, owner_note: note || null }, 'pending');
     await db.run("UPDATE handover_proposals SET status = 'accepted' WHERE loan_id = ? AND status = 'open'", row.id);
     await logEvent(row.id, req.user.id, 'confirmed', `Handover ${row.handover_time} at ${row.handover_location}`);
 
@@ -440,7 +456,7 @@ router.post('/:id/counter', requireStudent, handle(async (req, res) => {
   await transaction(async () => {
     await db.run("UPDATE handover_proposals SET status = 'superseded' WHERE loan_id = ? AND status = 'open'", row.id);
     await db.run('INSERT INTO handover_proposals (loan_id, proposer_id, handover_time, location, message) VALUES (?, ?, ?, ?, ?)', row.id, req.user.id, handover.time, handover.location, message || null);
-    await setLoan(row.id, { awaiting: other, handover_time: handover.time, handover_location: handover.location });
+    await setLoan(row.id, { awaiting: other, handover_time: handover.time, handover_location: handover.location }, 'pending');
     await logEvent(row.id, req.user.id, 'counter_offer', `${handover.time} at ${handover.location}${message ? ' – ' + message : ''}`);
   });
   await notify(other === 'lender' ? row.owner_id : row.borrower_id, 'New handover proposal',
@@ -499,7 +515,7 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   }
 
   await transaction(async () => {
-    await setLoan(row.id, { status: 'active', handed_over_at: 'NOW', pin_attempts: 0 });
+    await setLoan(row.id, { status: 'active', handed_over_at: 'NOW', pin_attempts: 0 }, 'confirmed');
     await addTransaction(row.id, row.owner_id, 'release_fee', row.rental_total, 'REL', { note: 'Rental fee released after PIN verification' });
     await logEvent(row.id, req.user.id, 'handed_over', `PIN verified · ${rm(row.rental_total)} released to lender`);
   });
@@ -514,7 +530,7 @@ router.post('/:id/return', requireStudent, handle(async (req, res) => {
   if (!req.body?.photo) fail(400, 'Upload a photo showing the condition of the item.', { photo: 'A condition photo is required.' });
   const note  = cleanMultiline(req.body?.note, 300) || null;
   const photo = await saveImage(req.body.photo, 'returns');
-  await setLoan(row.id, { status: 'return_pending', returned_at: 'NOW', return_photo: photo, return_note: note });
+  await setLoan(row.id, { status: 'return_pending', returned_at: 'NOW', return_photo: photo, return_note: note }, 'active');
   await logEvent(row.id, req.user.id, 'return_submitted', note);
   await notify(row.owner_id, 'Item returned – please inspect', `${req.user.full_name} returned ${row.tool_name}. Inspect it and confirm, or report a problem within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days.`, 'requests.html');
   await respond(res, req, row.id, 'Return confirmed on your side. The lender will inspect the item and release your deposit.');
@@ -618,25 +634,39 @@ router.post('/:id/messages', requireStudent, handle(async (req, res) => {
 }));
 
 /* ── Background jobs ──────────────────────────────── */
+/** Cancel an unpaid booking whose payment window has passed (no-op if it was paid meanwhile). */
+async function expireUnpaid(row) {
+  await transaction(async () => {
+    await setLoan(row.id, { status: 'cancelled', cancel_reason: 'Payment not completed in time' }, 'awaiting_payment');
+    await logEvent(row.id, null, 'cancelled', 'Payment window expired');
+  });
+}
+
+/** Run one job step; if a user changed that booking at the same moment (409), skip it. */
+async function skipIfMovedOn(fn) {
+  try { return await fn(); }
+  catch (err) { if (err.status === 409) return null; throw err; }
+}
+
 async function runJobs() {
   // Unpaid bookings expire.
   const cutoff = new Date(Date.now() - config.PAYMENT_WINDOW_MINUTES * 60000).toISOString().slice(0, 19).replace('T', ' ');
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'awaiting_payment' AND l.created_at < ?`, cutoff)) {
-    await setLoan(row.id, { status: 'cancelled', cancel_reason: 'Payment not completed in time' });
-    await logEvent(row.id, null, 'cancelled', 'Payment window expired');
+    await skipIfMovedOn(() => expireUnpaid(row));
   }
 
   // Confirmed meetups that never happened are voided and refunded.
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'confirmed' AND l.start_date < ?`, addDays(today(), -config.AUTO_VOID_AFTER_DAYS))) {
-    await transaction(() => closeWithRefund(row, 'voided', null, 'Handover did not take place', async refundText => {
+    await skipIfMovedOn(() => transaction(() => closeWithRefund(row, 'voided', null, 'Handover did not take place', async refundText => {
       for (const id of [row.borrower_id, row.owner_id]) await notify(id, 'Handover voided automatically', `No handover was recorded for ${row.tool_name} by ${addDays(row.start_date, config.AUTO_VOID_AFTER_DAYS)}.${refundText}`, 'history.html');
-    }));
+    })));
   }
 
   // Returns the lender never inspected are completed (deposit back to borrower).
   const inspectCutoff = new Date(Date.now() - config.AUTO_COMPLETE_INSPECTION_DAYS * 86400000).toISOString().slice(0, 19).replace('T', ' ');
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'return_pending' AND l.returned_at < ?`, inspectCutoff)) {
-    const result = await transaction(() => completeLoan(row));
+    const result = await skipIfMovedOn(() => transaction(() => completeLoan(row)));
+    if (!result) continue;
     await notify(row.borrower_id, 'Deposit refunded', `The lender did not report any problem with ${row.tool_name}. ${rm(result.refund)} has been refunded.`, 'history.html');
     await notify(row.owner_id, 'Booking completed automatically', `${row.tool_name} was not inspected within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days, so the deposit was refunded to the borrower.`, 'history.html');
   }

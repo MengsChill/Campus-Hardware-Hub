@@ -204,6 +204,43 @@ test('lender decline refunds the borrower in full', async () => {
   assert.equal(l.cost.escrow, 0);
 });
 
+test('paying twice at the same moment (two tabs) charges only once', async () => {
+  const loan = await book(1);
+  const pay = () => borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD });
+  const statuses = (await Promise.all([pay(), pay()])).map(r => r.status).sort();
+  assert.deepEqual(statuses, [200, 409]);
+  const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
+  assert.equal(l.transactions.filter(t => t.type === 'payment').length, 1);
+  assert.equal(l.cost.escrow, l.cost.total);
+  assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
+});
+
+test('paying and cancelling at the same moment never strands money in escrow', async () => {
+  const loan = await book(1);
+  await Promise.all([
+    borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD }),
+    borrower(`/api/loans/${loan.id}/cancel`, {}),
+  ]);
+  let { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
+  if (l.status === 'pending') {            // payment won the race: cancelling now refunds it
+    assert.equal(l.cost.escrow, l.cost.total);
+    assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
+    ({ data: { loan: l } } = await borrower(`/api/loans/${loan.id}`));
+  }
+  assert.equal(l.status, 'cancelled');
+  assert.equal(l.cost.escrow, 0);
+});
+
+test('the server refuses payment after the 30-minute window, even before the expiry job runs', async () => {
+  const loan = await book(1);
+  await db.run("UPDATE loans SET created_at = to_char((now() - interval '31 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') WHERE id = ?", loan.id);
+  const res = await borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD });
+  assert.equal(res.status, 409);
+  const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
+  assert.equal(l.status, 'cancelled');
+  assert.equal(l.cost.escrow, 0);
+});
+
 test('profile photo: upload, replace and remove', async () => {
   const fileOf = url => path.join(process.env.UPLOAD_DIR, url.replace('/uploads/', ''));
   // Old files are deleted in the background, so give it a moment.
