@@ -21,6 +21,7 @@ const {
   fail, handle, transaction, imageUrl, requireAuth, requireStudent, requireAdmin, isUserOnline, canRateInChat,
   notify, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll, saveImage,
 } = require('../helpers');
+const { addCredit, takeCredit } = require('../wallet');
 
 const router = express.Router();
 
@@ -196,6 +197,7 @@ function readHandover(body, startDate, errors) {
 async function closeWithRefund(row, status, actorId, reason, notifyText) {
   await setLoan(row.id, { status, cancelled_by: actorId, cancel_reason: reason, pin: null }, row.status);
   const refund = await refundAll(row, reason);
+  if (refund) await addCredit(row.borrower_id, refund.amount);
   await db.run("UPDATE handover_proposals SET status = 'declined' WHERE loan_id = ? AND status = 'open'", row.id);
   await logEvent(row.id, actorId, status, refund ? `${reason} · ${rm(refund.amount)} refunded` : reason);
   const refundText = refund ? ` ${rm(refund.amount)} has been refunded to the borrower.` : '';
@@ -208,9 +210,15 @@ async function completeLoan(row, { deduction = 0, actorId = null, viaDispute = f
   await setLoan(row.id, { status: 'completed', completed_at: 'NOW', inspected_at: row.inspected_at || 'NOW' }, row.status);
   const held = await escrowBalance(row.id);
   const toLender = Math.min(deduction, held);
-  if (toLender > 0) await addTransaction(row.id, row.owner_id, 'deposit_deduction', toLender, 'DED', { note: 'Deducted from deposit' });
+  if (toLender > 0) {
+    await addTransaction(row.id, row.owner_id, 'deposit_deduction', toLender, 'DED', { note: 'Deducted from deposit' });
+    await addCredit(row.owner_id, toLender);
+  }
   const refund = held - toLender;
-  if (refund > 0) await addTransaction(row.id, row.borrower_id, 'refund', refund, 'RFD', { note: 'Deposit refund' });
+  if (refund > 0) {
+    await addTransaction(row.id, row.borrower_id, 'refund', refund, 'RFD', { note: 'Deposit refund' });
+    await addCredit(row.borrower_id, refund);
+  }
 
   await logEvent(row.id, actorId, 'completed', refund ? `${rm(refund)} deposit refunded` : null);
 
@@ -290,6 +298,7 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   const row = await getLoanRow(req.params.id);
   if (!row || (req.user.role !== 'admin' && ![row.borrower_id, row.owner_id].includes(req.user.id))) fail(404, 'Booking not found.');
   const loan = await serializeOne(row, req.user);
+  loan.paymentWindowMinutes = config.PAYMENT_WINDOW_MINUTES;   // checkout shows a countdown
   loan.events = await db.all(`SELECT e.action, e.note, e.created_at AS "createdAt", u.full_name AS actor
                             FROM loan_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.loan_id = ? ORDER BY e.id`, row.id);
   loan.proposals = await db.all(`SELECT p.handover_time AS time, p.location, p.message, p.status, p.created_at AS "createdAt",
@@ -355,19 +364,8 @@ router.post('/', requireStudent, handle(async (req, res) => {
   res.status(201).json({ message: 'Booking created. Complete the payment to send it to the lender.', loan: await serializeOne(await getLoanRow(loanId), req.user) });
 }));
 
-/* ── Simulated payment gateway ────────────────────── */
-const TEST_CARDS = { '4242424242424242': 'success', '5555555555554444': 'success', '4000000000000002': 'declined' };
-const FPX_BANKS = ['CampusBank', 'Unity Bank', 'Harbour Bank', 'Metro Savings', 'Highland Bank'];
-const luhn = num => num.split('').reverse().reduce((sum, d, i) => {
-  let n = Number(d);
-  if (i % 2) { n *= 2; if (n > 9) n -= 9; }
-  return sum + n;
-}, 0) % 10 === 0;
-
-router.get('/payment/options', requireStudent, handle(async (req, res) => {
-  res.json({ banks: FPX_BANKS, testCards: TEST_CARDS, windowMinutes: config.PAYMENT_WINDOW_MINUTES });
-}));
-
+/* ── Payment with Campus Credit ───────────────────── */
+// The borrower pays rental fee + deposit from their wallet into escrow.
 router.post('/:id/pay', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['borrower'], ['awaiting_payment']);
   // The server enforces the payment window itself; the page's countdown is only a display,
@@ -377,35 +375,14 @@ router.post('/:id/pay', requireStudent, handle(async (req, res) => {
     await skipIfMovedOn(() => expireUnpaid(row));
     fail(409, 'The payment window has expired and this booking was released. Please book again.');
   }
-  const method = req.body?.method === 'fpx' ? 'fpx' : 'card';
-  let last4 = null;
-
-  if (method === 'card') {
-    const number = String(req.body?.card?.number || '').replace(/\D/g, '');
-    const expiry = String(req.body?.card?.expiry || '');
-    const cvc    = String(req.body?.card?.cvc || '');
-    const name   = cleanText(req.body?.card?.name, 60);
-    const errors = {};
-    if (name.length < 2) errors.cardName = 'Enter the name on the card.';
-    if (number.length < 13 || !luhn(number)) errors.cardNumber = 'Card number is not valid.';
-    else if (!TEST_CARDS[number]) errors.cardNumber = 'This is a simulated gateway: use one of the test card numbers shown.';
-    const m = /^(\d{2})\/(\d{2})$/.exec(expiry);
-    if (!m || Number(m[1]) < 1 || Number(m[1]) > 12 || new Date(2000 + Number(m[2]), Number(m[1])) <= new Date()) errors.cardExpiry = 'Enter a future expiry date (MM/YY).';
-    if (!/^\d{3,4}$/.test(cvc)) errors.cardCvc = 'Enter the 3-digit security code.';
-    if (Object.keys(errors).length) fail(400, 'Please check your card details.', errors);
-    if (TEST_CARDS[number] === 'declined') {
-      await logEvent(row.id, req.user.id, 'payment_failed', 'Card declined');
-      fail(402, 'Payment declined by the card issuer. Try another card or online banking.');
-    }
-    last4 = number.slice(-4);
-  } else if (!FPX_BANKS.includes(req.body?.bank)) {
-    fail(400, 'Choose your bank.', { bank: 'Choose your bank.' });
-  }
 
   const total = row.rental_total + row.deposit;
   const reference = await transaction(async () => {
+    // Mark the booking paid first: if it was already paid (e.g. a second tab), this stops here.
     await setLoan(row.id, { status: 'pending', awaiting: 'lender', paid_at: 'NOW' }, 'awaiting_payment');
-    const txRef = await addTransaction(row.id, row.borrower_id, 'payment', total, 'PAY', { method, last4, note: method === 'fpx' ? req.body.bank : null });
+    // If the balance is too low this fails and the whole transaction is undone.
+    await takeCredit(row.borrower_id, total);
+    const txRef = await addTransaction(row.id, row.borrower_id, 'payment', total, 'PAY', { method: 'wallet' });
     await logEvent(row.id, req.user.id, 'paid', `${rm(total)} held in escrow`);
     await notify(row.owner_id, 'New booking request', `${req.user.full_name} booked your ${row.tool_name} for ${row.start_date} → ${row.end_date} and paid ${rm(total)} into escrow.`, 'requests.html');
     return txRef;
@@ -517,6 +494,7 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   await transaction(async () => {
     await setLoan(row.id, { status: 'active', handed_over_at: 'NOW', pin_attempts: 0 }, 'confirmed');
     await addTransaction(row.id, row.owner_id, 'release_fee', row.rental_total, 'REL', { note: 'Rental fee released after PIN verification' });
+    await addCredit(row.owner_id, row.rental_total);
     await logEvent(row.id, req.user.id, 'handed_over', `PIN verified · ${rm(row.rental_total)} released to lender`);
   });
   await notify(row.borrower_id, 'Handover verified', `You now have ${row.tool_name}. Return it by ${row.end_date}. Your ${rm(row.deposit)} deposit stays in escrow until the return is inspected.`, 'my-loans.html');

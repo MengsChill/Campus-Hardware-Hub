@@ -1,6 +1,6 @@
 /* ============================================================
-   Checkout – simulated online payment gateway (Module 3)
-   No real money moves: test cards / test banks only.
+   Checkout – pay for a booking with Campus Credit (Module 3)
+   No real money moves: the wallet is simulated.
    ============================================================ */
 
 App.ready(async () => {
@@ -9,17 +9,17 @@ App.ready(async () => {
   const id = Number(new URLSearchParams(location.search).get('booking'));
   if (!id) { root.innerHTML = App.emptyState('No booking selected.', '<a href="my-loans.html" class="btn-primary">My Bookings</a>'); return; }
 
-  let loan, options;
+  let loan, wallet;
   let timer = null;   // payment countdown
   try {
-    [{ loan }, options] = await Promise.all([App.api(`/api/loans/${id}`), App.api('/api/loans/payment/options')]);
+    [{ loan }, wallet] = await Promise.all([App.api(`/api/loans/${id}`), App.api('/api/wallet')]);
   } catch (err) { root.innerHTML = App.emptyState(err.message); return; }
 
   if (loan.viewerRole !== 'borrower') { root.innerHTML = App.emptyState('Only the borrower can pay for this booking.'); return; }
   if (loan.status !== 'awaiting_payment') { renderDone(loan.status === 'cancelled' ? null : loan); return; }
 
-  const deadline = new Date(new Date(loan.timestamps.created.replace(' ', 'T') + 'Z').getTime() + options.windowMinutes * 60000);
-  const testCards = Object.entries(options.testCards);
+  const deadline = new Date(new Date(loan.timestamps.created.replace(' ', 'T') + 'Z').getTime() + loan.paymentWindowMinutes * 60000);
+  const enough = wallet.balance >= loan.cost.total;
 
   root.innerHTML = `
     <div class="checkout-grid">
@@ -37,50 +37,21 @@ App.ready(async () => {
         <ul class="escrow-steps">
           <li><div><strong>Held in escrow</strong>Your ${App.money(loan.cost.total)} is held by the system, not paid to the lender yet.</div></li>
           <li><div><strong>Released at handover</strong>The ${App.money(loan.cost.rental)} rental fee goes to the lender only when they verify your 4-digit PIN.</div></li>
-          <li><div><strong>Deposit refunded</strong>Your ${App.money(loan.cost.deposit)} deposit comes back after the return is inspected.</div></li>
+          <li><div><strong>Deposit refunded</strong>Your ${App.money(loan.cost.deposit)} deposit comes back to your wallet after the return is inspected.</div></li>
           <li><div><strong>Full refund</strong>If the lender declines, or either side cancels before handover.</div></li>
         </ul>
       </section>
 
       <section class="dash-card pay-card">
-        <div class="pay-head">
-          <div><strong>CHLS Pay</strong> test checkout</div>
-          <span class="badge badge-orange">Simulation</span>
-        </div>
-        <div class="notice warning" style="margin-bottom:16px;">
-          <div><strong>Simulated payment gateway</strong>No real money is charged. Do not enter real card details – use a test card below.</div></div>
+        <div class="card-header"><h3>Pay with Campus Credit</h3></div>
+        <dl class="info-list" style="margin-bottom:14px;">
+          <dt>Wallet balance</dt><dd><strong>${App.money(wallet.balance)}</strong></dd>
+          <dt>To pay</dt><dd><strong>${App.money(loan.cost.total)}</strong></dd>
+        </dl>
+        ${enough ? '' : `<div class="notice warning" style="margin-bottom:14px;"><div>Your balance is too low. <a href="wallet.html">Top up your wallet</a> first.</div></div>`}
         <p class="pay-timer" id="payTimer"></p>
-
-        <div class="tabs" role="tablist" style="margin-bottom:16px;">
-          <button type="button" class="tab active" data-method="card">Card</button>
-          <button type="button" class="tab" data-method="fpx">Online banking</button>
-        </div>
-
-        <form id="payForm" novalidate>
-          <div data-panel="card">
-            <div class="form-group"><label for="cardName">Name on card</label>
-              <input id="cardName" class="form-control" autocomplete="off" value="${esc(App.user.fullName)}" /><span class="error-msg" id="cardNameErr"></span></div>
-            <div class="form-group"><label for="cardNumber">Card number</label>
-              <input id="cardNumber" class="form-control" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="4242 4242 4242 4242" /><span class="error-msg" id="cardNumberErr"></span></div>
-            <div class="form-grid">
-              <div class="form-group"><label for="cardExpiry">Expiry</label>
-                <input id="cardExpiry" class="form-control" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="MM/YY" /><span class="error-msg" id="cardExpiryErr"></span></div>
-              <div class="form-group"><label for="cardCvc">CVC</label>
-                <input id="cardCvc" class="form-control" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="123" /><span class="error-msg" id="cardCvcErr"></span></div>
-            </div>
-            <div class="test-cards">
-              <span>Test cards:</span>
-              ${testCards.map(([num, result]) => `<button type="button" class="btn-sm ${result === 'declined' ? 'danger' : ''}" data-card="${num}">${num.replace(/(\d{4})/g, '$1 ').trim()} · ${result}</button>`).join('')}
-            </div>
-          </div>
-          <div data-panel="fpx" hidden>
-            <div class="form-group"><label>Choose your bank <span class="muted">(test banks)</span></label>
-              <div class="bank-grid">${options.banks.map((b, i) => `<label class="choice"><input type="radio" name="bank" value="${esc(b)}" ${i === 0 ? 'checked' : ''} /> ${esc(b)}</label>`).join('')}</div>
-              <span class="error-msg" id="bankErr"></span></div>
-          </div>
-          <button type="submit" class="btn-primary btn-full" id="payBtn" style="margin-top:10px;padding:14px;"><span class="btn-text">Pay ${App.money(loan.cost.total)}</span></button>
-          <button type="button" class="link-btn" id="cancelBooking">Cancel this booking</button>
-        </form>
+        <button type="button" class="btn-primary btn-full" id="payBtn" style="margin-top:10px;padding:14px;"><span class="btn-text">Pay with Campus Credit</span></button>
+        <button type="button" class="link-btn" id="cancelBooking">Cancel this booking</button>
       </section>
     </div>`;
 
@@ -97,42 +68,15 @@ App.ready(async () => {
   tick();
   timer = setInterval(tick, 1000);
 
-  let method = 'card';
-  root.querySelectorAll('[data-method]').forEach(tab => tab.addEventListener('click', () => {
-    method = tab.dataset.method;
-    root.querySelectorAll('[data-method]').forEach(t => t.classList.toggle('active', t === tab));
-    root.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== method; });
-  }));
-
-  const number = root.querySelector('#cardNumber');
-  const expiry = root.querySelector('#cardExpiry');
-  number.addEventListener('input', () => { number.value = number.value.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 '); });
-  expiry.addEventListener('input', () => {
-    const d = expiry.value.replace(/\D/g, '').slice(0, 4);
-    expiry.value = d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
-  });
-  root.querySelector('#cardCvc').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
-  root.querySelectorAll('[data-card]').forEach(btn => btn.addEventListener('click', () => {
-    number.value = btn.dataset.card.replace(/(\d{4})(?=\d)/g, '$1 ');
-    const exp = new Date(); exp.setFullYear(exp.getFullYear() + 3);
-    expiry.value = `${String(exp.getMonth() + 1).padStart(2, '0')}/${String(exp.getFullYear()).slice(2)}`;
-    root.querySelector('#cardCvc').value = '123';
-  }));
-
-  root.querySelector('#payForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    App.clearFieldErrors(form);
-    const body = method === 'card'
-      ? { method, card: { name: root.querySelector('#cardName').value, number: number.value, expiry: expiry.value, cvc: root.querySelector('#cardCvc').value } }
-      : { method, bank: (root.querySelector('input[name=bank]:checked') || {}).value };
-    await App.withLoading(root.querySelector('#payBtn'), async () => {
-      await new Promise(r => setTimeout(r, 900));   // feels like a gateway round-trip
+  // Pay: the server takes the total from the wallet and holds it in escrow.
+  root.querySelector('#payBtn').addEventListener('click', async e => {
+    await App.withLoading(e.currentTarget, async () => {
       try {
-        const res = await App.api(`/api/loans/${loan.id}/pay`, body);
+        const res = await App.api(`/api/loans/${loan.id}/pay`, {});
+        showToast(res.message, 'success');
         renderDone(res.loan, res.reference);
       } catch (err) {
-        if (!App.showFieldErrors(err)) showToast(err.message, 'error');
+        showToast(err.message, 'error');
       }
     });
   });

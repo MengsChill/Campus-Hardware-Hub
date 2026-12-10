@@ -20,6 +20,7 @@ delete process.env.NODE_ENV;
 const app = require('../server');
 const bcrypt = require('bcryptjs');
 const { db, ready } = require('../server/db');
+const { addCredit, takeCredit, getBalance } = require('../server/wallet');
 
 // The database starts empty, so the tests create their own accounts.
 const TEST_USERS = [
@@ -33,6 +34,10 @@ async function createTestUsers() {
     await db.insert(`INSERT INTO users (role, full_name, email, phone, campus_id, department, password_hash)
                      VALUES (?, ?, ?, '011-12345678', ?, ?, ?)`,
       u.role, u.fullName, u.email, u.campusId, u.department, bcrypt.hashSync(u.password, 4));
+  }
+  // Demo students start with RM 100 of Campus Credit.
+  for (const student of await db.all("SELECT id FROM users WHERE role = 'student'")) {
+    await addCredit(student.id, 10000);
   }
 }
 
@@ -61,7 +66,6 @@ async function signIn(email, password) {
 }
 
 const localDate = offset => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA');
-const CARD = { number: '4242 4242 4242 4242', expiry: '12/39', cvc: '123', name: 'Ahmad Ridhwan' };
 // Smallest byte sequence that passes the server's JPEG signature check.
 const PHOTO = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46]).toString('base64');
 
@@ -135,7 +139,7 @@ test('full rental: escrow holds, PIN releases the fee, inspection refunds the de
 
   const rental = tool.dailyRate * 2;
 
-  const paid = await borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD });
+  const paid = await borrower(`/api/loans/${loan.id}/pay`, {});
   assert.equal(paid.status, 200, JSON.stringify(paid.data));
   let { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
   assert.equal(l.status, 'pending');
@@ -175,37 +179,69 @@ test('full rental: escrow holds, PIN releases the fee, inspection refunds the de
   assert.equal((await borrower('/api/reviews', chatRating)).status, 409, 'duplicate chat submission cannot overwrite a rating');
 });
 
-test('declined card leaves the booking unpaid', async () => {
-  const loan = await book(1);
-  const res = await borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: { ...CARD, number: '4000 0000 0000 0002' } });
-  assert.equal(res.status, 402);
-  const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
-  assert.equal(l.status, 'awaiting_payment');
-  assert.equal(l.cost.escrow, 0);
-  assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
-});
-
 test('cancelling a paid booking refunds everything', async () => {
   const loan = await book(1);
-  assert.equal((await borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD })).status, 200);
+  assert.equal((await borrower(`/api/loans/${loan.id}/pay`, {})).status, 200);
   assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, { reason: 'Plans changed' })).status, 200);
   const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
   assert.equal(l.status, 'cancelled');
   assert.equal(l.cost.escrow, 0);
 });
 
-test('lender decline refunds the borrower in full', async () => {
+test('wallet top-up: only RM 10, 20, 50 or 100', async () => {
+  const before = (await borrower('/api/wallet')).data.balance;
+  const bad = await borrower('/api/wallet/topup', { amount: 30 });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.data.error, 'Choose a top-up amount.');
+  const ok = await borrower('/api/wallet/topup', { amount: 50 });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.message, 'Top-up successful. RM 50.00 added to your wallet.');
+  const wallet = (await borrower('/api/wallet')).data;
+  assert.equal(wallet.balance, before + 5000);
+  assert.equal(wallet.history[0].type, 'topup');
+});
+
+test('pay with enough balance: the total moves from the wallet into escrow', async () => {
   const loan = await book(1);
-  assert.equal((await borrower(`/api/loans/${loan.id}/pay`, { method: 'fpx', bank: 'CampusBank' })).status, 200);
+  const before = (await borrower('/api/wallet')).data.balance;
+  const paid = await borrower(`/api/loans/${loan.id}/pay`, {});
+  assert.equal(paid.status, 200);
+  assert.equal(paid.data.message, `Payment successful. RM ${(loan.cost.total / 100).toFixed(2)} is held safely in escrow until the handover.`);
+  assert.equal((await borrower('/api/wallet')).data.balance, before - loan.cost.total);
+  assert.equal(paid.data.loan.status, 'pending');
+  assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
+});
+
+test('pay with too little balance: refused and the booking stays unpaid', async () => {
+  const loan = await book(1);
+  const student = await db.get("SELECT id FROM users WHERE email = 'ahmad@student.tarc.edu.my'");
+  const spare = (await getBalance(student.id)) - 1000;
+  await takeCredit(student.id, spare);   // leave only RM 10 in the wallet
+  const res = await borrower(`/api/loans/${loan.id}/pay`, {});
+  assert.equal(res.status, 402);
+  assert.equal(res.data.error, `Insufficient balance. You need RM ${((loan.cost.total - 1000) / 100).toFixed(2)} more. Top up your wallet.`);
+  const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
+  assert.equal(l.status, 'awaiting_payment');
+  assert.equal(l.cost.escrow, 0);
+  assert.equal(await getBalance(student.id), 1000, 'nothing was taken');
+  await addCredit(student.id, spare);    // put the balance back for the other tests
+  assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
+});
+
+test('refund after decline: the full amount goes back to the wallet', async () => {
+  const loan = await book(1);
+  const before = (await borrower('/api/wallet')).data.balance;
+  assert.equal((await borrower(`/api/loans/${loan.id}/pay`, {})).status, 200);
   assert.equal((await lender(`/api/loans/${loan.id}/decline`, { note: 'Not free that day' })).status, 200);
   const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
   assert.equal(l.status, 'declined');
   assert.equal(l.cost.escrow, 0);
+  assert.equal((await borrower('/api/wallet')).data.balance, before, 'balance is back to where it was');
 });
 
 test('paying twice at the same moment (two tabs) charges only once', async () => {
   const loan = await book(1);
-  const pay = () => borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD });
+  const pay = () => borrower(`/api/loans/${loan.id}/pay`, {});
   const statuses = (await Promise.all([pay(), pay()])).map(r => r.status).sort();
   assert.deepEqual(statuses, [200, 409]);
   const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
@@ -217,7 +253,7 @@ test('paying twice at the same moment (two tabs) charges only once', async () =>
 test('paying and cancelling at the same moment never strands money in escrow', async () => {
   const loan = await book(1);
   await Promise.all([
-    borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD }),
+    borrower(`/api/loans/${loan.id}/pay`, {}),
     borrower(`/api/loans/${loan.id}/cancel`, {}),
   ]);
   let { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
@@ -233,7 +269,7 @@ test('paying and cancelling at the same moment never strands money in escrow', a
 test('the server refuses payment after the 30-minute window, even before the expiry job runs', async () => {
   const loan = await book(1);
   await db.run("UPDATE loans SET created_at = to_char((now() - interval '31 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') WHERE id = ?", loan.id);
-  const res = await borrower(`/api/loans/${loan.id}/pay`, { method: 'card', card: CARD });
+  const res = await borrower(`/api/loans/${loan.id}/pay`, {});
   assert.equal(res.status, 409);
   const { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
   assert.equal(l.status, 'cancelled');

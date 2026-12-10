@@ -15,6 +15,7 @@ const App = (() => {
       { page: 'dashboard',     label: 'Dashboard' },
       { page: 'catalog',       label: 'Browse Hardware' },
       { page: 'chat',          label: 'Chat' },
+      { page: 'wallet',        label: 'Wallet' },
       { section: 'Lending' },
       { page: 'my-tools',      label: 'My Listings' },
       { page: 'requests',      label: 'Lending Requests', badge: 'incoming' },
@@ -653,6 +654,14 @@ const App = (() => {
     }
   }
 
+  // How a booking was paid. Old bookings may still show a simulated card or bank.
+  function paymentMethod(pay) {
+    if (!pay) return '—';
+    if (pay.method === 'fpx') return `Online banking (${esc(pay.note || '')})`;
+    if (pay.method === 'card') return `Card ending ${esc(pay.last4 || '')}`;
+    return 'Campus Credit';
+  }
+
   async function showReceipt(id) {
     const m = modal({ title: 'Payment receipt', body: loading(),
       footer: '<button type="button" class="btn-secondary" data-close>Close</button>' });
@@ -662,13 +671,13 @@ const App = (() => {
       m.body.innerHTML = `
         <div class="receipt" id="receipt">
           <div class="receipt-head">
-            <div><strong>Campus Hardware Lending System</strong><small>Official payment receipt · simulated gateway</small></div>
+            <div><strong>Campus Hardware Lending System</strong><small>Official payment receipt · Campus Credit (simulated)</small></div>
           </div>
           <dl class="info-list">
             <dt>Receipt no.</dt><dd>${esc(pay?.reference || '—')}</dd>
             <dt>Booking</dt><dd>${esc(loan.ref)}</dd>
             <dt>Paid on</dt><dd>${fmtDateTime(pay?.createdAt)}</dd>
-            <dt>Method</dt><dd>${pay?.method === 'fpx' ? `Online banking (${esc(pay.note || '')})` : `Card ending ${esc(pay?.last4 || '')}`}</dd>
+            <dt>Method</dt><dd>${paymentMethod(pay)}</dd>
             <dt>Paid by</dt><dd>${esc(loan.borrower.name)}</dd>
             <dt>Lender</dt><dd>${esc(loan.owner.name)}</dd>
             <dt>Item</dt><dd>${esc(loan.tool.name)}</dd>

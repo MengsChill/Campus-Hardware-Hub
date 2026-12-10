@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wallet – Campus Hardware Lending System</title>
+  <meta name="theme-color" content="#1565C0" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="dashboard-page" data-page="wallet" data-title="Wallet">
+
+  <!-- Sidebar and top bar are added by js/app.js -->
+  <div class="main-content" id="mainContent">
+    <main class="page-body">
+      <div class="page-header">
+        <div>
+          <h1>Wallet</h1>
+          <p>Your Campus Credit pays for bookings. Refunds and rental income come back here.</p>
+        </div>
+      </div>
+
+      <div class="stack">
+        <section class="dash-card">
+          <div class="card-header"><h3>Campus Credit balance</h3></div>
+          <p class="wallet-balance" id="walletBalance">–</p>
+          <div class="notice warning" style="margin:12px 0 16px;"><div>Simulated top-up. No real money is charged.</div></div>
+          <div class="btn-row" id="topupButtons">
+            <button type="button" class="btn-secondary" data-amount="10">RM 10</button>
+            <button type="button" class="btn-secondary" data-amount="20">RM 20</button>
+            <button type="button" class="btn-secondary" data-amount="50">RM 50</button>
+            <button type="button" class="btn-secondary" data-amount="100">RM 100</button>
+          </div>
+        </section>
+
+        <section class="dash-card">
+          <div class="card-header"><h3>History</h3></div>
+          <div id="walletHistory"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pages/wallet.js"></script>
+</body>
+</html>

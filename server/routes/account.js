@@ -171,7 +171,7 @@ router.get('/dashboard', requireAuth, handle(async (req, res) => {
         flagged:   await count("SELECT COUNT(*) AS n FROM users WHERE flagged = 1 AND status = 'active'"),
         active:    await count(`SELECT COUNT(*) AS n FROM loans WHERE status IN (${sqlList(COMMITTED)})`),
         disputes:  await count("SELECT COUNT(*) AS n FROM disputes WHERE status = 'open'"),
-        escrow:    await count("SELECT COALESCE(SUM(CASE WHEN type = 'payment' THEN amount ELSE -amount END), 0) AS n FROM transactions"),
+        escrow:    await count("SELECT COALESCE(SUM(CASE WHEN type = 'payment' THEN amount ELSE -amount END), 0) AS n FROM transactions WHERE loan_id IS NOT NULL"),
         overdue:   await count("SELECT COUNT(*) AS n FROM loans WHERE status = 'active' AND end_date < ?", today()),
       },
       recentLoans: await loans('ORDER BY l.updated_at DESC, l.id DESC LIMIT 6'),

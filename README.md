@@ -54,8 +54,8 @@ several database queries, so the two must stay close together for the site to fe
 
 The site starts with no accounts or hardware: register them through the website.
 **Admin registration secret code:** `CHH-ADMIN-2026` (change it with the `ADMIN_SECRET_CODE`
-environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
-`4000 0000 0000 0002` (declined) – any future expiry and any 3-digit CVC.
+environment variable). **Payments:** students pay with Campus Credit. New accounts start
+at RM 0; top up RM 10/20/50/100 on the **Wallet** page (simulated, no real money).
 
 ## The six modules
 
@@ -63,7 +63,7 @@ environment variable). **Test payment cards:** `4242 4242 4242 4242` (success),
 |---|--------|-------|-----------------------------------------------|
 | 1 | User Authentication & Profile | `register.html`, `profile.html`, admin **Manage Users** | Register students (university email enforced) or admins (server-checked secret code, 5 tries then 15-min lock) · view profile, role, active bookings, Trust Points & history · update profile, phone, password · deactivate own account when nothing is in progress · **forgot password: enter campus email + Student/Staff ID + phone; if all three match, set a new password (5 wrong tries lock it for 15 min). An admin can also reset a password on Manage Users** · **accounts below 50 Trust Points are auto-flagged; admin suspends or clears** |
 | 2 | Hardware Inventory & Listing | **My Listings**, **Browse Hardware** | Add listings with up to 5 photos, category, specs, condition, daily rate, deposit · search/filter by category, price, availability, condition · edit details/photos/price, mark *Available* or *Under Maintenance* (*On Loan* is automatic) · remove with a reason · **per-item rate and deposit** |
-| 3 | Booking & Online Payment | tool details → **Checkout**, **My Bookings**, **Lending Requests** | Choose dates, propose handover time & place, see the total, pay rental + deposit (simulated gateway) · view status, receipt, handover details · lender accepts or counter-proposes · either side cancels before handover (full refund, kept in history) · **escrow, structured counter-offers with automatic refund on decline, in-booking chat** |
+| 3 | Booking & Online Payment | tool details → **Checkout**, **My Bookings**, **Lending Requests** | Choose dates, propose handover time & place, see the total, pay rental + deposit with Campus Credit (simulated wallet) · view status, receipt, handover details · lender accepts or counter-proposes · either side cancels before handover (full refund, kept in history) · **escrow, structured counter-offers with automatic refund on decline, in-booking chat** |
 | 4 | Handover Verification & Status Tracking | booking cards | 4-digit PIN issued to the borrower when the booking is confirmed · stage tracker (Payment completed → Handed over → Returned, pending inspection → Completed) · lender enters the PIN at pickup; after the return the lender inspects and the deposit is refunded · admin/system voids meetups that never happened · **PIN releases the rental fee; deposit held until the return or dispute is settled** |
 | 5 | Dispute & Damage Management | **Disputes** | Lender files a damage / lost / not-returned claim with photos · both sides add statements and evidence; full decision history · admin decides the deposit deduction; confirmed violations deduct Trust Points automatically · dismiss invalid claims or close settled ones · **deposit-based settlement + automatic penalties** |
 | 6 | Rating, Review & Feedback | **History & Reviews**, profiles, tool details | 1–5★ + comment for the other person (and the item, for borrowers) once per booking · averages and comments on listings and profiles · edit within 7 days (bonus recalculated); admins hide abusive comments (rating kept) · admins remove fake reviews (excluded from average, bonus reversed) · **5★ +3, 4★ +1 Trust Points; ≤2★ triggers a reputation warning** |
@@ -94,7 +94,7 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 - Every page and API route checks the session and role on the server; JSON-only API (CSRF defence).
 - Handover PIN compared in constant time, 5 wrong tries lock PIN entry for 15 minutes.
 - Images resized in the browser, verified by file signature on the server, served only to signed-in users.
-- The payment gateway is a **simulation**: only published test cards are accepted, and card numbers are never stored (only the last 4 digits).
+- Payments use a **simulated Campus Credit wallet**: no real money and no card details are involved.
 
 ## Project structure
 

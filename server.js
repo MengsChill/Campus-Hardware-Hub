@@ -23,6 +23,7 @@ const admin   = require('./server/routes/admin');
 const disputes = require('./server/routes/disputes');
 const reviews = require('./server/routes/reviews');
 const support = require('./server/routes/support');
+const wallet  = require('./server/routes/wallet');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, 'public');   // front-end files (HTML, CSS, JS)
@@ -68,6 +69,7 @@ app.use('/api/users', account.usersRouter);
 app.use('/api/disputes', disputes.router);
 app.use('/api/reviews', reviews.router);
 app.use('/api/support', support.router);
+app.use('/api/wallet', wallet.router);
 app.use('/api/admin', admin.router);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
@@ -87,7 +89,7 @@ app.use('/uploads', (req, res, next) => getSessionUser(req).then(user => (user ?
 /* ── Pages ────────────────────────────────────────── */
 const sendPage = name => (req, res) => res.sendFile(path.join(ROOT, name));
 
-const STUDENT_PAGES = ['my-tools', 'requests', 'my-loans', 'history', 'checkout', 'chat'];
+const STUDENT_PAGES = ['my-tools', 'requests', 'my-loans', 'history', 'checkout', 'chat', 'wallet'];
 const ADMIN_PAGES   = ['manage-tools', 'manage-users', 'bookings', 'reports'];
 const SHARED_PAGES  = ['dashboard', 'catalog', 'disputes', 'notifications', 'profile', 'support'];
 

@@ -9,6 +9,7 @@ const {
   cleanText, cleanMultiline, fail, handle, transaction, imageUrl, ratingSummary,
   requireAuth, requireStudent, notify, logEvent, saveImage, deleteImage, refundAll,
 } = require('../helpers');
+const { addCredit } = require('../wallet');
 
 const router = express.Router();
 
@@ -294,6 +295,7 @@ router.delete('/:id', requireAuth, handle(async (req, res) => {
     const open = await db.all(`SELECT * FROM loans WHERE tool_id = ? AND status IN ('awaiting_payment', 'pending')`, row.id);
     for (const loan of open) {
       const refund = await refundAll(loan, 'Listing removed');
+      if (refund) await addCredit(loan.borrower_id, refund.amount);
       await db.run(`UPDATE loans SET status = 'declined', cancel_reason = 'The listing was removed.', updated_at = now_text() WHERE id = ?`, loan.id);
       await logEvent(loan.id, req.user.id, 'declined', 'Listing removed');
       await notify(loan.borrower_id, 'Booking declined', `Your booking for ${row.name} was declined because the listing was removed.${refund ? ` ${rm(refund.amount)} has been refunded.` : ''}`, 'my-loans.html');
