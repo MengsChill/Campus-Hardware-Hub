@@ -28,6 +28,10 @@
         <li class="feature-item">Payments held in escrow, handover verified by PIN</li>
         <li class="feature-item">Trust Points and reviews keep everyone honest</li>
       </ul>
+      <div class="left-contact">
+        <p><strong>Need help or can't sign in?</strong> Send a question to the system admin.</p>
+        <button type="button" class="left-contact-btn" onclick="showContactModal()">Contact the admin</button>
+      </div>
     </aside>
 
     <!-- Right Panel – Login Form -->
@@ -158,6 +162,42 @@
         </button>
       </form>
       <p class="reset-help">Details changed or forgotten? Ask the system admin to reset your password.</p>
+    </div>
+  </div>
+
+  <!-- Contact Admin Modal -->
+  <div class="modal-overlay" id="contactModal" onclick="if (event.target === this) hideContactModal()">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="contactTitle">
+      <button class="modal-close" onclick="hideContactModal()" aria-label="Close">&times;</button>
+
+      <h3 id="contactTitle">Contact the admin</h3>
+      <p>Send a question to the system admin. They will reply to the email you give here.</p>
+      <div class="form-alert" id="contactAlert" role="alert" hidden></div>
+      <form id="contactForm" onsubmit="submitContact(event)" novalidate>
+        <div class="form-group">
+          <label for="contactName">Your name</label>
+          <div class="input-wrapper"><input type="text" id="contactName" autocomplete="name" maxlength="80" /></div>
+          <span class="error-msg" id="contactNameErr" aria-live="polite"></span>
+        </div>
+        <div class="form-group">
+          <label for="contactEmail">Email</label>
+          <div class="input-wrapper"><input type="email" id="contactEmail" autocomplete="email" maxlength="120" placeholder="yourname@student.tarc.edu.my" /></div>
+          <span class="error-msg" id="contactEmailErr" aria-live="polite"></span>
+        </div>
+        <div class="form-group">
+          <label for="contactSubject">Subject</label>
+          <div class="input-wrapper"><input type="text" id="contactSubject" maxlength="100" placeholder="e.g. My account is locked" /></div>
+          <span class="error-msg" id="contactSubjectErr" aria-live="polite"></span>
+        </div>
+        <div class="form-group">
+          <label for="contactMessage">Your question</label>
+          <textarea id="contactMessage" class="contact-textarea" rows="4" maxlength="2000"></textarea>
+          <span class="error-msg" id="contactMessageErr" aria-live="polite"></span>
+        </div>
+        <button type="submit" class="btn-primary btn-full" id="contactSubmitBtn">
+          <span class="btn-text">Send to Admin</span>
+        </button>
+      </form>
     </div>
   </div>
 

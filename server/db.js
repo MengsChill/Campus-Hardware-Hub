@@ -336,6 +336,10 @@ const SCHEMA = `
     replied_at TEXT,
     created_at TEXT NOT NULL DEFAULT now_text()
   );
+  -- Sent from the sign-in page: the visitor may not have (or be able to use) an account.
+  ALTER TABLE support_tickets ALTER COLUMN user_id DROP NOT NULL;
+  ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS guest_name TEXT;
+  ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS guest_email TEXT;
 
   CREATE INDEX IF NOT EXISTS idx_tools_owner    ON tools(owner_id);
   CREATE INDEX IF NOT EXISTS idx_photos_tool    ON tool_photos(tool_id, position);

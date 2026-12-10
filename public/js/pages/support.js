@@ -31,8 +31,9 @@ App.ready(async user => {
     return `
       <article class="loan-card support-card">
         <div>
-          <span class="loan-ref">${isAdmin ? `${esc(t.user.name)} · ${esc(t.user.email)} · ` : ''}${App.fmtDateTime(t.createdAt)}</span>
-          <div class="loan-card-head"><span class="loan-card-title">${esc(t.subject)}</span><span class="badge ${cls}">${label}</span></div>
+          <span class="loan-ref">${isAdmin ? `${esc(t.user.name)} · <a href="mailto:${esc(t.user.email)}?subject=${encodeURIComponent('Re: ' + t.subject)}">${esc(t.user.email)}</a> · ` : ''}${App.fmtDateTime(t.createdAt)}</span>
+          <div class="loan-card-head"><span class="loan-card-title">${esc(t.subject)}</span><span class="badge ${cls}">${label}</span>
+            ${isAdmin && t.fromSignIn ? `<span class="badge badge-gray">From sign-in page${t.user.id ? '' : ' · no account'}</span>` : ''}</div>
           <div class="loan-message">${esc(t.message)}</div>
           ${t.reply ? `<div class="loan-message owner"><strong>Admin reply</strong> · ${App.fmtDateTime(t.repliedAt)}<br />${esc(t.reply)}</div>` : ''}
         </div>
@@ -88,6 +89,7 @@ App.ready(async user => {
       body: `
         <p class="loan-hint"><strong>${esc(t.subject)}</strong></p>
         <div class="loan-message" style="margin-bottom:14px;">${esc(t.message)}</div>
+        ${t.fromSignIn ? `<p class="loan-hint">Sent from the sign-in page${t.user.id ? '. The reply also shows on their Contact Admin page when they sign in' : ' by someone without an account, so they can\'t see replies here'}. Email your answer to <a href="mailto:${esc(t.user.email)}?subject=${encodeURIComponent('Re: ' + t.subject)}">${esc(t.user.email)}</a> too, then record it below.</p>` : ''}
         <div class="form-group">
           <label for="reply">Your reply</label>
           <textarea id="reply" class="form-control" rows="5" maxlength="2000"></textarea>

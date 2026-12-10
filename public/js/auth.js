@@ -242,12 +242,64 @@ async function submitPasswordReset(e) {
   }
 }
 
+/* ── CONTACT ADMIN (from the sign-in page) ────────── */
+const CONTACT_FIELDS = ['contactName', 'contactEmail', 'contactSubject', 'contactMessage'];
+
+function showContactModal() {
+  const loginEmail = document.getElementById('userEmail').value.trim();
+  if (loginEmail && !document.getElementById('contactEmail').value) document.getElementById('contactEmail').value = loginEmail;
+  document.getElementById('contactModal').classList.add('open');
+  setTimeout(() => document.getElementById('contactName').focus(), 50);
+}
+
+function hideContactModal() {
+  document.getElementById('contactModal').classList.remove('open');
+  CONTACT_FIELDS.forEach(id => { document.getElementById(id).value = ''; clearError(id, false); });
+  showAlert('contactAlert', '');
+}
+
+async function submitContact(e) {
+  e.preventDefault();
+  showAlert('contactAlert', '');
+  const value = id => document.getElementById(id).value.trim();
+  const errors = {
+    contactName:    value('contactName') ? '' : 'Enter your name.',
+    contactEmail:   EMAIL_REGEX.test(value('contactEmail')) ? '' : 'Enter a valid email address so the admin can reply.',
+    contactSubject: value('contactSubject') ? '' : 'Enter a subject.',
+    contactMessage: value('contactMessage') ? '' : 'Enter your question.',
+  };
+  Object.entries(errors).forEach(([id, msg]) => (msg ? setError(id, msg) : clearError(id, false)));
+  const firstError = CONTACT_FIELDS.find(id => errors[id]);
+  if (firstError) { document.getElementById(firstError).focus(); return; }
+
+  const btn = document.getElementById('contactSubmitBtn');
+  setLoading(btn, true);
+  try {
+    const { ok, data } = await apiRequest('/api/support/guest', {
+      name: value('contactName'), email: value('contactEmail'), subject: value('contactSubject'), message: value('contactMessage'),
+    });
+    if (!ok) {
+      const fieldIds = { name: 'contactName', email: 'contactEmail', subject: 'contactSubject', message: 'contactMessage' };
+      if (data.fields) Object.entries(data.fields).forEach(([name, msg]) => setError(fieldIds[name], msg));
+      else showAlert('contactAlert', data.error || 'Unable to send your message.', 'error');
+      return;
+    }
+    hideContactModal();
+    showAlert('loginAlert', data.message, 'success');
+  } catch (err) {
+    showAlert('contactAlert', err.message, 'error');
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
 /* ── Page setup ───────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   bindCapsLockWarnings();
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && document.getElementById('forgotModal')?.classList.contains('open')) hideForgotModal();
+    if (e.key === 'Escape' && document.getElementById('contactModal')?.classList.contains('open')) hideContactModal();
   });
 
   const emailInput = document.getElementById('userEmail');

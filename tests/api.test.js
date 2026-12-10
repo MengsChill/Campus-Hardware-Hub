@@ -387,7 +387,7 @@ test('contact admin: a student asks a question and the admin replies once', asyn
 
   const mine = await borrower('/api/support');
   assert.equal(mine.data.tickets[0].status, 'open');
-  assert.equal((await lender('/api/support')).data.tickets.length, 0, 'students only see their own');
+  assert.ok(!(await lender('/api/support')).data.tickets.some(t => t.id === sent.data.id), 'students only see their own');
 
   const all = await admin('/api/support');
   const ticket = all.data.tickets.find(t => t.id === sent.data.id);
@@ -401,4 +401,31 @@ test('contact admin: a student asks a question and the admin replies once', asyn
   const answered = (await borrower('/api/support')).data.tickets[0];
   assert.equal(answered.status, 'resolved');
   assert.equal(answered.reply, 'Yes, ask the lender to extend it.');
+});
+
+test('contact admin from the sign-in page: no account needed, linked when the email matches', async () => {
+  const send = body => fetch(base + '/api/support/guest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then(async r => ({ status: r.status, data: await r.json() }));
+
+  const bad = await send({ name: '', email: 'nope', subject: '', message: '' });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(Object.keys(bad.data.fields).sort(), ['email', 'message', 'name', 'subject']);
+
+  const stranger = await send({ name: 'Visitor', email: 'visitor@example.com', subject: 'Who can join?', message: 'Is this open to staff?' });
+  const member   = await send({ name: 'Sara', email: 'SARA@student.tarc.edu.my', subject: 'Locked out', message: 'I cannot sign in.' });
+  assert.equal(stranger.status, 201);
+  assert.equal(member.status, 201);
+  assert.equal(stranger.data.message.replace('visitor@example.com', ''), member.data.message.replace('sara@student.tarc.edu.my', ''),
+    'same answer whether or not the email has an account');
+
+  const all = (await admin('/api/support')).data.tickets;
+  const s1 = all.find(t => t.subject === 'Who can join?');
+  const s2 = all.find(t => t.subject === 'Locked out');
+  assert.ok(s1.fromSignIn && s1.user.id === null && s1.user.email === 'visitor@example.com');
+  assert.ok(s2.fromSignIn && s2.user.id);
+  assert.ok((await lender('/api/support')).data.tickets.some(t => t.subject === 'Locked out'), 'shows on the matching account');
+
+  for (let i = 0; i < 5; i++) await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' });
+  assert.equal((await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' })).status, 429);
 });
