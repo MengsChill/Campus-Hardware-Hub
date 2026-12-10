@@ -23,16 +23,17 @@ App.ready(async user => {
   function card(d) {
     const myRole = d.viewerRole;
     return `
-      <article class="loan-card ${d.status === 'open' ? 'overdue' : ''}" data-dispute-id="${d.id}">
+      <article class="loan-card dispute-card ${d.status === 'open' ? 'overdue' : ''}" data-dispute-id="${d.id}">
+        <div class="thumb">${App.toolImage(d.tool.image, { small: true, alt: d.tool.name, category: d.tool.category })}</div>
         <div>
+          <span class="loan-ref">${esc(d.ref)} · booking ${esc(d.loan.ref)}</span>
           <div class="loan-card-head"><span class="loan-card-title">${esc(d.typeName)}</span>${disputeBadge(d.status)}</div>
-          <div class="loan-meta">
-            <span>${esc(d.tool.name)}</span>
-            <span>Lender: <strong data-user-id="${d.owner.id}" class="link">${esc(d.owner.name)}</strong></span>
-            <span>Borrower: <strong data-user-id="${d.borrower.id}" class="link">${esc(d.borrower.name)}</strong> ${App.trustBadge(d.borrower.trustPoints)}</span>
-            <span>Claim ${App.money(d.claimAmount)} of ${App.money(d.loan.deposit)}</span>
-            <span>${esc(d.ref)} · ${esc(d.loan.ref)}</span>
-          </div>
+          <dl class="loan-details">
+            <dt>Item</dt><dd><strong>${esc(d.tool.name)}</strong></dd>
+            <dt>Lender</dt><dd><strong data-user-id="${d.owner.id}" class="link">${esc(d.owner.name)}</strong></dd>
+            <dt>Borrower</dt><dd><strong data-user-id="${d.borrower.id}" class="link">${esc(d.borrower.name)}</strong> ${App.trustBadge(d.borrower.trustPoints)}</dd>
+            <dt>Claim</dt><dd><strong>${App.money(d.claimAmount)}</strong> <span class="muted">of ${App.money(d.loan.deposit)} deposit</span></dd>
+          </dl>
           <p class="loan-hint">${esc(d.description.length > 180 ? d.description.slice(0, 180) + '…' : d.description)}</p>
           ${d.decision ? `<div class="loan-message owner"><strong>Decision:</strong> ${App.money(d.decision.deduction)} to the lender${d.decision.penaltyPoints ? ` · −${d.decision.penaltyPoints} Trust Points` : ''} – ${esc(d.decision.note)}</div>` : ''}
           ${!isAdmin && d.status === 'open' ? `<p class="loan-hint">${myRole === 'borrower' ? 'Add your side of the story and any photos as evidence.' : 'An admin will review the evidence. You can add more details.'}</p>` : ''}

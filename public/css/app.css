@@ -1067,3 +1067,11 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 /* Profile photo buttons (under the round avatar on My Profile) */
 .avatar-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .avatar-hint { margin: 6px 0 12px; }
+
+/* Dispute cards (disputes.html): whole card opens the case */
+.dispute-card { cursor: pointer; transition: var(--transition); }
+.dispute-card:hover { border-color: var(--blue-light); box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
+.dispute-card.overdue:hover { border-left-color: var(--danger); }
+.dispute-card .loan-ref { display: block; margin-bottom: 4px; }
+.dispute-card .loan-hint { overflow-wrap: anywhere; color: var(--gray-500); }
+.dispute-card .loan-actions { align-self: center; }

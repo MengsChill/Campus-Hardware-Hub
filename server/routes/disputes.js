@@ -18,7 +18,9 @@ const MAX_EVIDENCE = 4;
 
 const DISPUTE_SELECT = `
   SELECT d.*, l.tool_id, l.borrower_id, l.owner_id, l.deposit, l.start_date, l.end_date, l.status AS loan_status, l.return_photo, l.return_note,
-         t.name AS tool_name, b.full_name AS borrower_name, o.full_name AS owner_name, f.full_name AS filed_by_name, a.full_name AS decided_by_name,
+         t.name AS tool_name, t.category AS tool_category,
+         (SELECT path FROM tool_photos p WHERE p.tool_id = t.id ORDER BY position, id LIMIT 1) AS tool_image,
+         b.full_name AS borrower_name, o.full_name AS owner_name, f.full_name AS filed_by_name, a.full_name AS decided_by_name,
          b.trust_points AS borrower_trust,
          (SELECT COALESCE(SUM(CASE WHEN x.type = 'payment' THEN x.amount ELSE -x.amount END), 0)
             FROM transactions x WHERE x.loan_id = d.loan_id) AS held
@@ -36,7 +38,7 @@ function serialize(row, viewer) {
     id: row.id,
     ref: 'DSP-' + String(row.id).padStart(5, '0'),
     loan: { id: row.loan_id, ref: loanRef(row.loan_id), status: row.loan_status, startDate: row.start_date, endDate: row.end_date, deposit: row.deposit },
-    tool: { id: row.tool_id, name: row.tool_name },
+    tool: { id: row.tool_id, name: row.tool_name, image: imageUrl(row.tool_image), category: row.tool_category },
     borrower: { id: row.borrower_id, name: row.borrower_name, trustPoints: row.borrower_trust },
     owner: { id: row.owner_id, name: row.owner_name },
     filedBy: { id: row.filed_by, name: row.filed_by_name },
