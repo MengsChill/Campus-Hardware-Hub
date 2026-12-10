@@ -276,4 +276,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (params.get('loggedout'))  showAlert('loginAlert', 'You have been signed out.', 'success');
   if (params.get('expired'))    showAlert('loginAlert', 'Your session has expired. Please sign in again.', 'warning');
   if (params.get('deactivated')) showAlert('loginAlert', 'Your account has been deactivated. Contact the system admin if you want it restored.', 'success');
+
+  // Show each notice once: drop the flag from the URL so a refresh, a bookmark
+  // or the address-bar suggestion doesn't bring the message back.
+  if (window.location.search) history.replaceState(null, '', window.location.pathname + window.location.hash);
 });

@@ -375,3 +375,30 @@ test('registration and profile updates enforce the field formats on the server',
   assert.equal(profile.status, 400);
   assert.deepEqual(Object.keys(profile.data.fields), ['phone']);
 });
+
+test('contact admin: a student asks a question and the admin replies once', async () => {
+  const empty = await borrower('/api/support', { subject: '', message: '' });
+  assert.equal(empty.status, 400);
+  assert.ok(empty.data.fields.subject && empty.data.fields.message);
+
+  const sent = await borrower('/api/support', { subject: 'Extending a booking', message: 'Can I keep the multimeter one more day?' });
+  assert.equal(sent.status, 201);
+  assert.equal((await admin('/api/support', { subject: 'x', message: 'y' })).status, 403, 'admins do not open tickets');
+
+  const mine = await borrower('/api/support');
+  assert.equal(mine.data.tickets[0].status, 'open');
+  assert.equal((await lender('/api/support')).data.tickets.length, 0, 'students only see their own');
+
+  const all = await admin('/api/support');
+  const ticket = all.data.tickets.find(t => t.id === sent.data.id);
+  assert.equal(ticket.user.name, 'Ahmad Ridhwan');
+
+  assert.equal((await borrower(`/api/support/${ticket.id}/reply`, { reply: 'hi' })).status, 403);
+  assert.equal((await admin(`/api/support/${ticket.id}/reply`, { reply: '' })).status, 400);
+  assert.equal((await admin(`/api/support/${ticket.id}/reply`, { reply: 'Yes, ask the lender to extend it.' })).status, 200);
+  assert.equal((await admin(`/api/support/${ticket.id}/reply`, { reply: 'again' })).status, 409);
+
+  const answered = (await borrower('/api/support')).data.tickets[0];
+  assert.equal(answered.status, 'resolved');
+  assert.equal(answered.reply, 'Yes, ask the lender to extend it.');
+});

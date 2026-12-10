@@ -22,6 +22,7 @@ const account = require('./server/routes/account');
 const admin   = require('./server/routes/admin');
 const disputes = require('./server/routes/disputes');
 const reviews = require('./server/routes/reviews');
+const support = require('./server/routes/support');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, 'public');   // front-end files (HTML, CSS, JS)
@@ -66,6 +67,7 @@ app.use('/api/me',    account.router);
 app.use('/api/users', account.usersRouter);
 app.use('/api/disputes', disputes.router);
 app.use('/api/reviews', reviews.router);
+app.use('/api/support', support.router);
 app.use('/api/admin', admin.router);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
@@ -87,7 +89,7 @@ const sendPage = name => (req, res) => res.sendFile(path.join(ROOT, name));
 
 const STUDENT_PAGES = ['my-tools', 'requests', 'my-loans', 'history', 'checkout', 'chat'];
 const ADMIN_PAGES   = ['manage-tools', 'manage-users', 'bookings', 'reports'];
-const SHARED_PAGES  = ['dashboard', 'catalog', 'disputes', 'notifications', 'profile'];
+const SHARED_PAGES  = ['dashboard', 'catalog', 'disputes', 'notifications', 'profile', 'support'];
 
 // Signed in → skip the auth pages.
 const redirectIfSignedIn = (req, res, next) => getSessionUser(req).then(user => (user ? res.redirect('/dashboard.html') : next()), next);

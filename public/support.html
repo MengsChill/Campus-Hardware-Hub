@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact Admin – Campus Hardware Lending System</title>
+  <meta name="theme-color" content="#1565C0" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="dashboard-page" data-page="support" data-title="Contact Admin">
+
+  <!-- Sidebar and top bar are added by js/app.js -->
+  <div class="main-content" id="mainContent">
+    <main class="page-body">
+      <div class="page-header">
+        <div>
+          <h1 id="supportTitle">Contact Admin</h1>
+          <p id="supportIntro">Have a question about the system, your account or a booking? Ask the admin here. Replies show up on this page.</p>
+        </div>
+      </div>
+
+      <div class="stack">
+        <!-- Students only -->
+        <form class="dash-card" id="supportForm" novalidate hidden>
+          <div class="card-header"><h3>Ask a question</h3></div>
+          <div class="form-group">
+            <label for="subject">Subject</label>
+            <input id="subject" class="form-control" maxlength="100" placeholder="e.g. How do I extend a booking?" />
+            <span class="error-msg" id="subjectErr"></span>
+          </div>
+          <div class="form-group">
+            <label for="message">Your question</label>
+            <textarea id="message" class="form-control" rows="5" maxlength="2000" placeholder="Describe your question. Include a booking reference if it's about a booking."></textarea>
+            <span class="error-msg" id="messageErr"></span>
+          </div>
+          <button type="submit" class="btn-primary"><span class="btn-text">Send to Admin</span></button>
+        </form>
+
+        <section>
+          <div class="tabs" id="supportTabs" role="tablist" hidden>
+            <button type="button" class="tab active" data-tab="open">Open <span class="tab-count">0</span></button>
+            <button type="button" class="tab" data-tab="resolved">Answered <span class="tab-count">0</span></button>
+          </div>
+          <h2 class="support-list-title" id="supportListTitle" hidden>My questions</h2>
+          <div class="loan-list" id="supportList"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pages/support.js"></script>
+</body>
+</html>

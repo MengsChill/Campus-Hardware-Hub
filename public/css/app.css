@@ -1072,3 +1072,11 @@ textarea.form-control { resize: vertical; min-height: 92px; line-height: 1.5; }
 .dispute-card .loan-ref { display: block; margin-bottom: 4px; }
 .dispute-card .loan-hint { overflow-wrap: anywhere; color: var(--gray-500); }
 .dispute-card .loan-actions { align-self: center; }
+
+/* ── Contact admin / support requests ── */
+.support-card { grid-template-columns: minmax(0, 1fr) auto; }
+.support-card .loan-ref { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
+.support-list-title { font-size: 16px; font-weight: 700; color: var(--gray-900); margin: 4px 0 12px; }
+@media (max-width: 760px) {
+  .support-card { grid-template-columns: minmax(0, 1fr); }
+}

@@ -23,6 +23,7 @@ const App = (() => {
       { page: 'history',       label: 'History & Reviews' },
       { section: 'Account' },
       { page: 'disputes',      label: 'Disputes', badge: 'disputes' },
+      { page: 'support',       label: 'Contact Admin' },
       { page: 'profile',       label: 'My Profile' },
     ],
     admin: [
@@ -34,6 +35,7 @@ const App = (() => {
       { page: 'manage-tools',  label: 'Manage Listings' },
       { page: 'bookings',      label: 'All Bookings' },
       { page: 'disputes',      label: 'Disputes', badge: 'disputes' },
+      { page: 'support',       label: 'Support Requests' },
       { page: 'reports',       label: 'Reports' },
       { section: 'Account' },
       { page: 'profile',       label: 'My Profile' },
