@@ -10,10 +10,8 @@
   --blue-primary:   #1565C0;
   --blue-dark:      #0D47A1;
   --blue-darker:    #082F6B;
-  --blue-mid:       #1976D2;
   --blue-light:     #42A5F5;
   --blue-pale:      #E3F2FD;
-  --blue-glass:     rgba(21, 101, 192, 0.12);
 
   --white:          #ffffff;
   --gray-50:        #F8FAFC;
@@ -29,7 +27,6 @@
   --danger-pale:    #FEF2F2;
   --success:        #22C55E;
   --success-pale:   #F0FDF4;
-  --warning:        #F59E0B;
 
   /* Flat surfaces: hairline borders do the work, shadows only for floating layers */
   --radius-sm:      6px;
@@ -40,7 +37,6 @@
   --shadow-sm:      none;
   --shadow-md:      0 4px 12px rgba(15, 23, 42, 0.08);
   --shadow-lg:      0 16px 40px rgba(15, 23, 42, 0.16);
-  --shadow-blue:    none;
 
   --transition:     all 0.15s ease;
   --font:           -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -167,11 +163,6 @@ input, select, textarea { font-family: var(--font); }
   margin-top: auto;
   margin-bottom: 0;
   flex-shrink: 0;
-}
-
-@keyframes slideUp {
-  from { opacity:0; transform:translateY(24px); }
-  to   { opacity:1; transform:translateY(0); }
 }
 
 .auth-header { margin-bottom: 24px; }
@@ -344,32 +335,6 @@ input, select, textarea { font-family: var(--font); }
 }
 .forgot-link:hover { color: var(--blue-dark); text-decoration: underline; }
 
-/* ── Domain Notice & Label Hint ───────────────────────── */
-.domain-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: var(--blue-pale);
-  border: 1px solid rgba(21, 101, 192, 0.2);
-  border-radius: var(--radius-sm);
-  padding: 10px 14px;
-  font-size: 12px;
-  color: var(--blue-dark);
-  margin-bottom: 20px;
-  line-height: 1.5;
-}
-.domain-notice strong {
-  color: var(--blue-darker);
-  font-weight: 700;
-}
-
-.label-hint {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--blue-primary);
-  margin-left: 6px;
-}
-
 /* ── Buttons ──────────────────────────────────────────── */
 .btn-primary, .btn-secondary {
   display: flex;
@@ -445,56 +410,14 @@ input, select, textarea { font-family: var(--font); }
 }
 
 /* ── Progress Steps (Register) ────────────────────────── */
-.progress-steps {
-  display: flex;
-  align-items: center;
-  margin-bottom: 28px;
-}
 .step {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
 }
-.step-dot {
-  width: 32px; height: 32px;
-  border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  background: var(--gray-200);
-  color: var(--gray-400);
-  transition: var(--transition);
-  border: 2px solid var(--gray-200);
-}
-.step.active .step-dot, .step.done .step-dot {
-  background: var(--blue-primary);
-  border-color: var(--blue-primary);
-  color: white;
-}
-.step-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--gray-400);
-  white-space: nowrap;
-}
-.step.active .step-label, .step.done .step-label { color: var(--blue-primary); }
-.step-line {
-  flex: 1;
-  height: 2px;
-  background: var(--gray-200);
-  margin: 0 8px;
-  margin-bottom: 20px;
-  transition: background 0.3s;
-}
-.step-line.done { background: var(--blue-primary); }
 
-/* ── Form Steps ───────────────────────────────────────── */
-.form-step { display: none; }
-.form-step.active {
-  display: block;
-  animation: fadeIn 0.3s ease both;
-}
+/* ── Fade-in (user menu, password-reset steps) ────────── */
 @keyframes fadeIn { from{opacity:0;transform:translateX(10px)} to{opacity:1;transform:translateX(0)} }
 
 /* ── 2-Col Row ────────────────────────────────────────── */
@@ -555,17 +478,6 @@ input, select, textarea { font-family: var(--font); }
   margin-bottom: 20px;
 }
 .modal-card .form-group { text-align: left; }
-
-.modal-success {
-  margin-top: 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--success);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
 
 /* ── Success Modal ────────────────────────────────────── */
 .success-modal { padding: 48px 36px; }
@@ -748,36 +660,12 @@ input, select, textarea { font-family: var(--font); }
 }
 .auth-footer-note a { color: inherit; }
 
-/* ── Auth: Reset Password Modal ───────────────────── */
-.reset-step { display: none; }
-.reset-step.active { display: block; animation: fadeIn 0.25s ease both; }
-.reset-step form { text-align: left; }
+/* ── Auth: Forgot password pop-up ─────────────────── */
+#forgotModal .modal-card { max-width: 440px; }
+#forgotModal .form-alert { text-align: left; }
+.reset-help { margin: 14px 0 0 !important; font-size: 12px !important; }
 
-.dev-code {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: -6px 0 18px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: #FFFBEB;
-  border: 1px dashed #F59E0B;
-  font-size: 12px;
-  color: #92400E;
-  text-align: left;
-}
-.dev-code strong {
-  font-size: 15px;
-  letter-spacing: 3px;
-  color: var(--gray-900);
-}
-
-.code-input {
-  letter-spacing: 6px;
-  font-weight: 700;
-  font-size: 16px !important;
-}
-
+/* Text-style button (e.g. "Cancel this booking" on checkout) */
 .link-btn {
   display: block;
   margin: 14px auto 0;
@@ -800,5 +688,4 @@ input, select, textarea { font-family: var(--font); }
 
 /* Shared with the register page (which does not load app.css) */
 .field-hint { display: block; margin-top: 4px; font-size: 11.5px; color: var(--gray-500); line-height: 1.45; }
-.link-btn.inline { display: inline; margin: 0 0 0 8px; font-size: 11.5px; font-weight: 600; color: var(--blue-primary); }
 .admin-code { margin-bottom: 18px; }

@@ -154,10 +154,6 @@ const SCHEMA = `
     key TEXT PRIMARY KEY, failed_count INTEGER NOT NULL DEFAULT 0,
     locked_until BIGINT NOT NULL DEFAULT 0, last_failed_at BIGINT NOT NULL DEFAULT 0
   );
-  CREATE TABLE IF NOT EXISTS password_resets (
-    email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL,
-    created_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
-  );
 
   /* ── Module 2: listings ── */
   CREATE TABLE IF NOT EXISTS tools (

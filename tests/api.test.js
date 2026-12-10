@@ -16,7 +16,6 @@ process.env.UPLOAD_DIR = path.join(tmp, 'uploads');
 delete process.env.DATABASE_URL;
 delete process.env.SUPABASE_URL;
 delete process.env.NODE_ENV;
-delete process.env.SMTP_HOST;
 
 const app = require('../server');
 const bcrypt = require('bcryptjs');
@@ -290,16 +289,48 @@ test('role checks: students cannot use admin APIs or pages', async () => {
   assert.equal(res.status, 302);
 });
 
-test('sign-in config and password reset outside production', async () => {
-  const config = await (await fetch(base + '/api/auth/config')).json();
-  assert.equal(config.passwordReset, true);
+test('admin resets a forgotten password: old sessions end and the temporary password works', async () => {
+  const daniel = await signIn('daniel@student.tarc.edu.my', 'Probe#Scope26');
+  const users = (await admin('/api/admin/users?q=daniel')).data.users;
+  const id = users[0].id;
 
-  const res = await fetch(base + '/api/auth/forgot', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'daniel@student.tarc.edu.my' }),
-  });
-  const body = await res.json();
+  assert.equal((await borrower(`/api/admin/users/${id}/reset-password`, {})).status, 403);   // students cannot
+  const res = await admin(`/api/admin/users/${id}/reset-password`, {});
   assert.equal(res.status, 200);
-  assert.match(body.devCode, /^\d{6}$/);
+  assert.match(res.data.tempPassword, /^Temp-[0-9a-f]{8}-\d{2}$/);
+
+  assert.equal((await daniel('/api/me/profile')).status, 401);              // signed out everywhere
+  const login = await fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'daniel@student.tarc.edu.my', password: 'Probe#Scope26' }),
+  });
+  assert.equal(login.status, 401);                                         // old password no longer works
+  const again = await signIn('daniel@student.tarc.edu.my', res.data.tempPassword);
+  assert.equal((await again('/api/me/password', { currentPassword: res.data.tempPassword, newPassword: 'Probe#Scope26' })).status, 200);
+});
+
+test('forgot password: email, ID and phone must all match, and guessing is locked out', async () => {
+  const reset = body => fetch(base + '/api/auth/reset', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then(async r => ({ status: r.status, data: await r.json() }));
+  const daniel = await signIn('daniel@student.tarc.edu.my', 'Probe#Scope26');
+
+  // One wrong detail → the same generic answer, nothing changes.
+  const wrong = await reset({ email: 'daniel@student.tarc.edu.my', campusId: '23WMR00000', phone: '011-12345678', password: 'Fresh#Start2026' });
+  assert.equal(wrong.status, 400);
+  assert.match(wrong.data.error, /do not match/);
+
+  // All three match (typed in a different format) → new password set, old sessions end.
+  const ok = await reset({ email: 'Daniel@Student.tarc.edu.my', campusId: '23wmr77777', phone: '01112345678', password: 'Fresh#Start2026' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal((await daniel('/api/me/profile')).status, 401);
+  const again = await signIn('daniel@student.tarc.edu.my', 'Fresh#Start2026');
+  assert.equal((await again('/api/me/password', { currentPassword: 'Fresh#Start2026', newPassword: 'Probe#Scope26' })).status, 200);
+
+  // Repeated guesses lock the email, whether or not an account exists.
+  const guess = { email: 'nobody@student.tarc.edu.my', campusId: '21ABC12345', phone: '0123456789', password: 'Fresh#Start2026' };
+  for (let i = 0; i < 4; i++) assert.equal((await reset(guess)).status, 400);
+  assert.equal((await reset(guess)).status, 423);
 });
 
 test('the site address opens sign-in, or the dashboard when signed in', async () => {

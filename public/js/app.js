@@ -12,31 +12,31 @@ const App = (() => {
   const NAV = {
     student: [
       { section: 'Main' },
-      { page: 'dashboard',            label: 'Dashboard' },
-      { page: 'catalog',        label: 'Browse Hardware' },
-      { page: 'chat',                 label: 'Chat' },
+      { page: 'dashboard',     label: 'Dashboard' },
+      { page: 'catalog',       label: 'Browse Hardware' },
+      { page: 'chat',          label: 'Chat' },
       { section: 'Lending' },
-      { page: 'my-tools',                label: 'My Listings' },
-      { page: 'requests',                  label: 'Lending Requests', badge: 'incoming' },
+      { page: 'my-tools',      label: 'My Listings' },
+      { page: 'requests',      label: 'Lending Requests', badge: 'incoming' },
       { section: 'Borrowing' },
-      { page: 'my-loans',         label: 'My Bookings', badge: 'myLoans' },
+      { page: 'my-loans',      label: 'My Bookings', badge: 'myLoans' },
       { page: 'history',       label: 'History & Reviews' },
       { section: 'Account' },
-      { page: 'disputes',         label: 'Disputes', badge: 'disputes' },
-      { page: 'profile',                    label: 'My Profile' },
+      { page: 'disputes',      label: 'Disputes', badge: 'disputes' },
+      { page: 'profile',       label: 'My Profile' },
     ],
     admin: [
       { section: 'Main' },
-      { page: 'dashboard',            label: 'Dashboard' },
-      { page: 'catalog',        label: 'Browse Hardware' },
+      { page: 'dashboard',     label: 'Dashboard' },
+      { page: 'catalog',       label: 'Browse Hardware' },
       { section: 'Admin' },
-      { page: 'manage-users',              label: 'Manage Users', badge: 'flagged' },
+      { page: 'manage-users',  label: 'Manage Users', badge: 'flagged' },
       { page: 'manage-tools',  label: 'Manage Listings' },
-      { page: 'bookings',         label: 'All Bookings' },
-      { page: 'disputes',         label: 'Disputes', badge: 'disputes' },
-      { page: 'reports',            label: 'Reports' },
+      { page: 'bookings',      label: 'All Bookings' },
+      { page: 'disputes',      label: 'Disputes', badge: 'disputes' },
+      { page: 'reports',       label: 'Reports' },
       { section: 'Account' },
-      { page: 'profile',                    label: 'My Profile' },
+      { page: 'profile',       label: 'My Profile' },
     ],
   };
 
@@ -44,7 +44,8 @@ const App = (() => {
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ESC[ch]);
 
-  // 'YYYY-MM-DD' = calendar date; 'YYYY-MM-DD HH:MM' = local time typed by a user; SQLite datetime('now') = UTC.
+  // 'YYYY-MM-DD' = calendar date; 'YYYY-MM-DD HH:MM' = local time typed by a user;
+  // 'YYYY-MM-DD HH:MM:SS' = a database timestamp, stored in UTC.
   function toDate(value, utc = true) {
     if (!value) return null;
     if (value instanceof Date) return value;
@@ -433,8 +434,8 @@ const App = (() => {
   }
 
   /** Photo gallery with thumbnails (read-only). */
-  function gallery(photos, alt, category) {
-    if (!photos.length) return `<div class="detail-media">${toolImage(null, { category })}</div>`;
+  function gallery(photos, alt) {
+    if (!photos.length) return `<div class="detail-media">${toolImage(null)}</div>`;
     return `
       <div class="gallery">
         <div class="detail-media"><img src="${esc(photos[0].url)}" alt="${esc(alt)}" data-gallery-main /></div>
@@ -606,7 +607,7 @@ const App = (() => {
         ${stageTracker(loan)}
         <div class="detail-layout" style="margin-top:18px;">
           <div>
-            <div class="detail-media">${toolImage(loan.tool.image, { alt: loan.tool.name, category: loan.tool.category })}</div>
+            <div class="detail-media">${toolImage(loan.tool.image, { alt: loan.tool.name })}</div>
             <h4 class="section-title">Cost & escrow</h4>
             ${costTable(loan)}
             ${loan.transactions.length ? `<h4 class="section-title">Payment ledger</h4>
@@ -830,6 +831,7 @@ const App = (() => {
     });
     if (!ok) return;
     try { await apiRequest('/api/auth/logout', {}); } catch { /* still leave */ }
+    announceSessionChange();
     window.location.replace('login.html?loggedout=1');
   }
 
@@ -867,8 +869,26 @@ const App = (() => {
     refreshCounts();
     // Keep the badges current while the tab is open.
     setInterval(() => { if (!document.hidden) refreshCounts(); }, 30000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCounts(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshCounts(); checkSession(); } });
+    window.addEventListener('focus', checkSession);
+    window.addEventListener('pageshow', e => { if (e.persisted) checkSession(); });   // restored by Back button
+    // Another tab signed in or out → this page belongs to the old account.
+    window.addEventListener('storage', e => { if (e.key === SESSION_EVENT_KEY) checkSession(); });
     return user;
+  }
+
+  // The sign-in cookie is shared by every tab. If it now belongs to a different
+  // account (or none), reload so the page never mixes two accounts.
+  let checkingSession = false;
+  async function checkSession() {
+    if (checkingSession || !currentUser) return;
+    checkingSession = true;
+    try {
+      const { ok, status, data } = await apiRequest('/api/auth/me');
+      if (status === 401) window.location.replace('login.html?expired=1');
+      else if (ok && data.user && data.user.id !== currentUser.id) window.location.replace('dashboard.html');
+    } catch { /* offline – try again next time */ }
+    finally { checkingSession = false; }
   }
 
   function ready(fn) {
@@ -879,11 +899,11 @@ const App = (() => {
   }
 
   return {
-    ready, api, ApiError, refreshCounts, updateUser, get user() { return currentUser; },
+    ready, api, refreshCounts, updateUser, get user() { return currentUser; },
     esc, fmtDate, fmtDateTime, fmtHandover, timeAgo, todayStr, addDays, daysBetween, plural, initials, money,
     toolImage, avatar, stars, trustBadge, statusBadge, statusLabel, availabilityBadge, daysPill, stageTracker,
-    loading, emptyState, contactHtml, costTable,
-    showFieldErrors, clearFieldErrors, withLoading, modal, confirm, uploader, photoManager, gallery, resizeImage,
-    reviewList, bindReviewModeration, trustHistoryTable, showUserProfile, openChat, showLoanDetail, showReceipt, EVENT_TEXT,
+    loading, emptyState, costTable,
+    showFieldErrors, clearFieldErrors, withLoading, modal, confirm, uploader, photoManager, gallery,
+    reviewList, bindReviewModeration, trustHistoryTable, showUserProfile, openChat, showLoanDetail, showReceipt,
   };
 })();

@@ -19,7 +19,7 @@ let child;
 before(async () => {
   const env = { ...process.env, NODE_ENV: 'production', PORT: String(PORT),
                 DATA_DIR: path.join(tmp, 'data'), UPLOAD_DIR: path.join(tmp, 'uploads') };
-  for (const key of ['SMTP_HOST', 'DATABASE_URL', 'SUPABASE_URL']) delete env[key];
+  for (const key of ['DATABASE_URL', 'SUPABASE_URL']) delete env[key];
   child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'server.js')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve, reject) => {
     child.stdout.on('data', chunk => { if (String(chunk).includes('running at')) resolve(); });
@@ -35,12 +35,11 @@ after(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('without an email service, password reset is switched off and never leaks a code', async () => {
-  const config = await (await fetch(base + '/api/auth/config')).json();
-  assert.equal(config.passwordReset, false);
-  const res = await fetch(base + '/api/auth/forgot', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ahmad@student.tarc.edu.my' }),
-  });
-  assert.equal(res.status, 503);
-  assert.equal((await res.json()).devCode, undefined);
+test('in production the sign-in page is served with security headers, and API answers are never cached', async () => {
+  const page = await fetch(base + '/login.html');
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  const me = await fetch(base + '/api/auth/me');
+  assert.equal(me.status, 401);
+  assert.equal(me.headers.get('cache-control'), 'no-store');
 });

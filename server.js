@@ -28,6 +28,9 @@ const ROOT = path.join(__dirname, 'public');   // front-end files (HTML, CSS, JS
 
 const app = express();
 app.disable('x-powered-by');
+// Render puts one proxy in front of the app. Trusting it makes req.ip the visitor's real
+// address, so the admin-code lockout counts each visitor separately instead of everyone together.
+app.set('trust proxy', 1);
 app.use(cookieParser());
 
 // Wait for the database tables to exist before handling the first request.
@@ -51,6 +54,9 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+// API answers depend on who is signed in, so browsers must never reuse a cached copy
+// (otherwise a tab could show the previous account's data after switching users).
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use('/api', express.json({ limit: '8mb' }));   // room for one resized photo
 
 app.use('/api/auth',  auth.router);
@@ -111,7 +117,6 @@ app.use('/js',  express.static(path.join(ROOT, 'js'),  { maxAge: 0 }));
 async function jobs() {
   try {
     await db.run('DELETE FROM sessions WHERE expires_at <= ?', now());
-    await db.run('DELETE FROM password_resets WHERE expires_at <= ?', now());
     await loans.runJobs();
   } catch (err) {
     console.error('[jobs]', err.message);

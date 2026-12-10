@@ -1,34 +1,27 @@
 /* ============================================================
-   Auth routes: register, login (with lockout), logout,
-   current user, forgot / reset password.
+   Auth routes: register, login (with lockout), logout, current user,
+   and forgot password (email + campus ID + phone must all match).
+   An admin can also reset a password (POST /api/admin/users/:id/reset-password).
    ============================================================ */
 
 const crypto  = require('node:crypto');
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS } = require('../db');
-const mailer  = require('../mailer');
 const PasswordRules = require('../../public/js/password-rules.js');
 const FieldRules    = require('../../public/js/field-rules.js');
 const {
-  config, IS_PROD, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser,
-  createSession, getSessionUser, notifyAdmins,
+  config, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser,
+  createSession, getSessionUser, notify, notifyAdmins,
 } = require('../helpers');
 
 const router = express.Router();
 
-const MAX_FAILED_LOGINS    = 5;
-const LOCKOUT_MINUTES      = 15;
-const RESET_CODE_MINUTES   = 15;
-const MAX_RESET_ATTEMPTS   = 5;
-const RESET_RESEND_SECONDS = 60;
-
-// Loose check for sign-in and password reset: any address that could belong to an account.
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_FAILED_LOGINS = 5;
+const LOCKOUT_MINUTES  = 15;
 
 // Used when the email doesn't exist so failed logins take the same time.
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
-
 
 async function getAttempts(email) {
   const row = await db.get('SELECT * FROM login_attempts WHERE email = ?', email);
@@ -185,99 +178,56 @@ router.post('/logout', handle(async (req, res) => {
   res.json({ message: 'Signed out.' });
 }));
 
-// Codes can only reach users by email; outside production they are shown on screen.
-const resetAvailable = () => mailer.enabled || !IS_PROD;
-
-/* ── Public settings for the sign-in page ─────────── */
-router.get('/config', handle(async (req, res) => {
-  res.json({ passwordReset: resetAvailable() });
-}));
-
 router.get('/me', handle(async (req, res) => {
   const user = await getSessionUser(req);
   if (!user) return res.status(401).json({ error: 'Not signed in.' });
   res.json({ user: publicUser(user) });
 }));
 
-/* ── Forgot / reset password ──────────────────────── */
-router.post('/forgot', handle(async (req, res) => {
-  if (!resetAvailable()) {
-    return res.status(503).json({ error: 'Password reset by email is not available. Please contact the system admin.' });
-  }
-  const email = normalizeEmail(req.body?.email);
-  if (!EMAIL_REGEX.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
-
-  const generic = { message: 'If an account exists for this email, a 6-digit reset code has been sent.' };
-  const user = await db.get("SELECT id FROM users WHERE email = ? AND status = 'active'", email);
-  if (!user) return res.json(generic);
-
-  const existing = await db.get('SELECT created_at FROM password_resets WHERE email = ?', email);
-  if (existing && now() - existing.created_at < RESET_RESEND_SECONDS * 1000) {
-    return res.status(429).json({ error: `Please wait ${RESET_RESEND_SECONDS} seconds before requesting another code.` });
-  }
-
-  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-  await db.run(`
-    INSERT INTO password_resets (email, code_hash, expires_at, created_at, attempts) VALUES (?, ?, ?, ?, 0)
-    ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at,
-      created_at = excluded.created_at, attempts = 0`, email, sha256(email + ':' + code), now() + RESET_CODE_MINUTES * 60 * 1000, now());
-
-  if (mailer.enabled) {
-    try {
-      await mailer.sendMail({
-        to: email,
-        subject: 'Your password reset code',
-        text: `Your Campus Hardware Lending System reset code is ${code}.\n\n`
-            + `It expires in ${RESET_CODE_MINUTES} minutes. If you did not ask to reset your password, ignore this email.`,
-      });
-    } catch (err) {
-      console.error('[password reset] email failed:', err.message);
-      await db.run('DELETE FROM password_resets WHERE email = ?', email);
-      return res.status(502).json({ error: 'The reset email could not be sent. Please try again later.' });
-    }
-    return res.json(generic);
-  }
-
-  // No email service (local development only): show the code on screen.
-  console.log(`[password reset] code for ${email}: ${code} (valid ${RESET_CODE_MINUTES} min)`);
-  res.json({ ...generic, devCode: code });
-}));
-
+/* ── Forgot password ──────────────────────────────── */
+// The user proves who they are with three details from registration: email, campus ID
+// and phone. Wrong details count as failed sign-ins, so the same 5-try lockout stops guessing,
+// and the error never says which detail was wrong (so it does not reveal who has an account).
 router.post('/reset', handle(async (req, res) => {
-  const email    = normalizeEmail(req.body?.email);
-  const code     = String(req.body?.code || '').trim();
+  const email    = FieldRules.normalizeEmail(req.body?.email);
+  const campusId = FieldRules.normalizeId(req.body?.campusId);
+  const phone    = FieldRules.nationalNumber(req.body?.phone);
   const password = String(req.body?.password || '');
-  const invalid  = { error: 'The reset code is invalid or has expired.', fields: { code: 'Invalid or expired code.' } };
 
-  const reset = await db.get('SELECT * FROM password_resets WHERE email = ?', email);
-  if (!reset || reset.expires_at <= now()) return res.status(400).json(invalid);
-  if (reset.attempts >= MAX_RESET_ATTEMPTS) {
-    await db.run('DELETE FROM password_resets WHERE email = ?', email);
-    return res.status(400).json({ error: 'Too many incorrect codes. Request a new one.', fields: { code: 'Request a new code.' } });
+  const errors = {};
+  if (!email) errors.email = 'Enter your campus email.';
+  if (!campusId) errors.campusId = 'Enter your Student or Staff ID.';
+  if (!phone) errors.phone = 'Enter the phone number on your account.';
+  const pwResult = PasswordRules.validate(password, { email });
+  if (!pwResult.valid) errors.password = pwResult.errors[0];
+  if (Object.keys(errors).length) return res.status(400).json({ error: 'Please fix the highlighted fields.', fields: errors });
+
+  const attempts = await getAttempts(email);
+  if (attempts.locked_until > now()) return res.status(423).json({ error: lockoutMessage(attempts.locked_until), locked: true });
+
+  const user = await db.get("SELECT * FROM users WHERE email = ? AND status = 'active'", email);
+  const matches = user
+    && FieldRules.normalizeId(user.campus_id) === campusId
+    && FieldRules.nationalNumber(user.phone) === phone;
+  if (!matches) {
+    const result = await recordFailedLogin(email);
+    if (result.lockedUntil) return res.status(423).json({ error: lockoutMessage(result.lockedUntil), locked: true });
+    return res.status(400).json({
+      error: `These details do not match an active account. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left before it is locked.`,
+    });
   }
 
-  const expected = Buffer.from(reset.code_hash, 'hex');
-  const given    = Buffer.from(sha256(email + ':' + code), 'hex');
-  if (!/^\d{6}$/.test(code) || !crypto.timingSafeEqual(expected, given)) {
-    await db.run('UPDATE password_resets SET attempts = attempts + 1 WHERE email = ?', email);
-    return res.status(400).json(invalid);
-  }
-
-  const user = await db.get('SELECT * FROM users WHERE email = ?', email);
-  if (!user) return res.status(400).json(invalid);
-
-  const pwResult = PasswordRules.validate(password, { email, fullName: user.full_name });
-  if (!pwResult.valid) return res.status(400).json({ error: pwResult.errors[0], fields: { password: pwResult.errors[0] } });
+  const nameCheck = PasswordRules.validate(password, { email, fullName: user.full_name });
+  if (!nameCheck.valid) return res.status(400).json({ error: nameCheck.errors[0], fields: { password: nameCheck.errors[0] } });
   if (await bcrypt.compare(password, user.password_hash)) {
     const msg = 'Your new password must be different from the current one.';
     return res.status(400).json({ error: msg, fields: { password: msg } });
   }
 
   await db.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(password, BCRYPT_ROUNDS), user.id);
-  await db.run('DELETE FROM password_resets WHERE email = ?', email);
+  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);       // sign out everywhere
   await db.run('DELETE FROM login_attempts WHERE email = ?', email);
-  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);   // sign out everywhere
-
+  await notify(user.id, 'Password changed', 'Your password was reset with Forgot password. If this was not you, contact the system admin.', 'profile.html');
   res.json({ message: 'Password updated. Sign in with your new password.' });
 }));
 

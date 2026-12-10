@@ -5,11 +5,6 @@
    ============================================================ */
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ALLOWED_DOMAINS = ['@student.tarc.edu.my', '@admin.com'];
-
-function isAllowedEmail(email) {
-  return ALLOWED_DOMAINS.some(domain => email.trim().toLowerCase().endsWith(domain));
-}
 
 /* ── API helper ───────────────────────────────────── */
 async function apiRequest(url, data, method) {
@@ -28,6 +23,15 @@ async function apiRequest(url, data, method) {
   let body = {};
   try { body = await res.json(); } catch { /* empty or non-JSON response */ }
   return { ok: res.ok, status: res.status, data: body };
+}
+
+/* ── Session change broadcast ─────────────────────── */
+// All tabs share one sign-in cookie. When someone signs in or out in one tab,
+// tell the other open tabs so they reload as the new account instead of
+// mixing the old page with the new account's data.
+const SESSION_EVENT_KEY = 'chh_session_changed';
+function announceSessionChange() {
+  try { localStorage.setItem(SESSION_EVENT_KEY, String(Date.now())); } catch { /* storage unavailable */ }
 }
 
 /* ── Shared Utilities ─────────────────────────────── */
@@ -153,6 +157,7 @@ async function handleLogin(e) {
     const { ok, status, data } = await apiRequest('/api/auth/login', { email, password, remember });
 
     if (ok) {
+      announceSessionChange();
       showToast('Signed in. Opening your dashboard…', 'success');
       window.location.href = 'dashboard.html';
       return;
@@ -173,120 +178,65 @@ async function handleLogin(e) {
   }
 }
 
-/* ── Password-reset availability ──────────────────── */
-async function loadSignInConfig() {
-  try {
-    const { ok, data } = await apiRequest('/api/auth/config');
-    if (ok && !data.passwordReset) document.getElementById('forgotLink').hidden = true;
-  } catch { /* keep the link; the server re-checks */ }
-}
-
-/* ── FORGOT PASSWORD MODAL ────────────────────────── */
-let resetEmailValue = '';
+/* ── FORGOT PASSWORD ──────────────────────────────── */
+// The user proves who they are with the email, ID and phone number from registration.
+const RESET_FIELDS = ['resetEmail', 'resetCampusId', 'resetPhone', 'resetPassword', 'resetConfirm'];
 
 function showForgotModal() {
-  const m = document.getElementById('forgotModal');
-  if (!m) return;
-  const loginEmail = document.getElementById('userEmail')?.value.trim();
-  const resetEmail = document.getElementById('resetEmail');
-  if (loginEmail && resetEmail && !resetEmail.value) resetEmail.value = loginEmail;
-  goToResetStep(1);
-  m.classList.add('open');
-  setTimeout(() => resetEmail?.focus(), 50);
+  const loginEmail = document.getElementById('userEmail').value.trim();
+  if (loginEmail) document.getElementById('resetEmail').value = loginEmail;
+  document.getElementById('forgotModal').classList.add('open');
+  setTimeout(() => document.getElementById(loginEmail ? 'resetCampusId' : 'resetEmail').focus(), 50);
 }
 
 function hideForgotModal() {
-  const m = document.getElementById('forgotModal');
-  if (!m) return;
-  m.classList.remove('open');
-  ['resetEmail', 'resetCode', 'resetPassword', 'resetConfirm'].forEach(id => {
-    const input = document.getElementById(id);
-    if (input) input.value = '';
-    clearError(id, false);
-  });
-  document.getElementById('resetPassword')?.dispatchEvent(new Event('input'));
-  goToResetStep(1);
+  document.getElementById('forgotModal').classList.remove('open');
+  RESET_FIELDS.forEach(id => { document.getElementById(id).value = ''; clearError(id, false); });
+  showAlert('resetAlert', '');
 }
 
 function closeForgotModal(e) {
   if (e.target === e.currentTarget) hideForgotModal();
 }
 
-function goToResetStep(step) {
-  document.getElementById('resetStep1')?.classList.toggle('active', step === 1);
-  document.getElementById('resetStep2')?.classList.toggle('active', step === 2);
-}
-
-async function requestResetCode(e) {
+async function submitPasswordReset(e) {
   e.preventDefault();
-  const input = document.getElementById('resetEmail');
-  const email = input.value.trim();
-  const error = validateLoginEmail(email);
-  if (error) { setError('resetEmail', error); input.focus(); return; }
-  clearError('resetEmail', false);
-
-  const btn = document.getElementById('resetRequestBtn');
-  setLoading(btn, true);
-  try {
-    const { ok, data } = await apiRequest('/api/auth/forgot', { email });
-    if (!ok) { setError('resetEmail', data.error || 'Unable to send a code right now.'); return; }
-
-    resetEmailValue = email;
-    document.getElementById('resetSentText').textContent =
-      `If an account exists for ${email}, a 6-digit code has been sent. It expires in 15 minutes.`;
-    const devBox = document.getElementById('devCodeBox');
-    if (data.devCode) {
-      document.getElementById('devCode').textContent = data.devCode;
-      devBox.hidden = false;
-    } else {
-      devBox.hidden = true;
-    }
-    goToResetStep(2);
-    document.getElementById('resetCode').focus();
-  } catch (err) {
-    setError('resetEmail', err.message);
-  } finally {
-    setLoading(btn, false);
-  }
-}
-
-async function submitNewPassword(e) {
-  e.preventDefault();
-  const code     = document.getElementById('resetCode').value.trim();
+  showAlert('resetAlert', '');
+  const value = id => document.getElementById(id).value.trim();
+  const email = value('resetEmail');
   const password = document.getElementById('resetPassword').value;
   const confirm  = document.getElementById('resetConfirm').value;
-  let valid = true;
 
-  if (!/^\d{6}$/.test(code)) { setError('resetCode', 'Enter the 6-digit code.'); valid = false; }
-  else clearError('resetCode', false);
-
-  const pwErrors = password ? passwordErrors(password, { email: resetEmailValue }) : 'Please create a new password.';
-  if (pwErrors) { setError('resetPassword', pwErrors); valid = false; }
-  else clearError('resetPassword');
-
-  if (!confirm) { setError('resetConfirm', 'Please confirm your new password.'); valid = false; }
-  else if (confirm !== password) { setError('resetConfirm', 'Passwords do not match.'); valid = false; }
-  else clearError('resetConfirm');
-
-  if (!valid) return;
+  // Check the form in the browser first; the server checks everything again.
+  const errors = {
+    resetEmail:    validateLoginEmail(email),
+    resetCampusId: value('resetCampusId') ? '' : 'Enter your Student or Staff ID.',
+    resetPhone:    value('resetPhone') ? '' : 'Enter the phone number on your account.',
+    resetPassword: password ? passwordErrors(password, { email }) : 'Please create a new password.',
+    resetConfirm:  !confirm ? 'Please confirm your new password.' : confirm !== password ? 'Passwords do not match.' : '',
+  };
+  Object.entries(errors).forEach(([id, msg]) => (msg ? setError(id, msg) : clearError(id, false)));
+  const firstError = RESET_FIELDS.find(id => errors[id]);
+  if (firstError) { document.getElementById(firstError).focus(); return; }
 
   const btn = document.getElementById('resetSubmitBtn');
   setLoading(btn, true);
   try {
-    const { ok, data } = await apiRequest('/api/auth/reset', { email: resetEmailValue, code, password });
+    const { ok, status, data } = await apiRequest('/api/auth/reset', {
+      email, campusId: value('resetCampusId'), phone: value('resetPhone'), password,
+    });
     if (!ok) {
-      if (data.fields?.code) setError('resetCode', data.fields.code);
-      if (data.fields?.password) setError('resetPassword', data.fields.password);
-      if (!data.fields) showToast(data.error || 'Unable to reset password.', 'error');
+      const fieldIds = { email: 'resetEmail', campusId: 'resetCampusId', phone: 'resetPhone', password: 'resetPassword' };
+      if (data.fields) Object.entries(data.fields).forEach(([name, msg]) => setError(fieldIds[name], msg));
+      else showAlert('resetAlert', data.error || 'Unable to reset the password.', status === 423 ? 'warning' : 'error');
       return;
     }
-    const email = resetEmailValue;
     hideForgotModal();
     document.getElementById('userEmail').value = email;
     document.getElementById('password').focus();
     showAlert('loginAlert', data.message, 'success');
   } catch (err) {
-    showToast(err.message, 'error');
+    showAlert('resetAlert', err.message, 'error');
   } finally {
     setLoading(btn, false);
   }
@@ -317,15 +267,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pwInput.value) clearError('password', false);
   });
 
-  // Reset modal password feedback
-  bindPasswordFeedback(document.getElementById('resetPassword'), () => ({ email: resetEmailValue }));
-
-  const resetCode = document.getElementById('resetCode');
-  resetCode?.addEventListener('input', () => {
-    resetCode.value = resetCode.value.replace(/\D/g, '').slice(0, 6);
-  });
-
-  loadSignInConfig();
+  // Show unmet password rules live once they have appeared.
+  bindPasswordFeedback(document.getElementById('resetPassword'), () => ({ email: document.getElementById('resetEmail').value.trim() }));
 
   // Session expired / logged out notices passed from other pages
   const params = new URLSearchParams(window.location.search);

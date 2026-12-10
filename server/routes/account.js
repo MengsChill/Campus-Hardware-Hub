@@ -8,7 +8,7 @@ const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS } = require('../db');
 const PasswordRules = require('../../public/js/password-rules.js');
 const {
-  config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, cleanText, today, addDays, fail, handle, publicUser, ratingSummary, imageUrl,
+  config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, today, addDays, fail, handle, publicUser, ratingSummary, imageUrl,
   requireAuth, saveImage, deleteImage,
 } = require('../helpers');
 const FieldRules = require('../../public/js/field-rules.js');
@@ -24,6 +24,11 @@ const count = async (sql, ...params) => (await db.get(sql, ...params)).n;
 const trustHistory = async (userId, limit = 50) => await db.all(`SELECT delta, balance, reason, created_at AS "createdAt" FROM trust_events
                                                          WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userId, limit);
 
+// Bookings waiting for the lender: a reply, a handover or a return inspection.
+const INCOMING_SQL = "SELECT COUNT(*) AS n FROM loans WHERE owner_id = ? AND ((status = 'pending' AND awaiting = 'lender') OR status IN ('confirmed', 'return_pending'))";
+// Money paid out to a lender: rental fees plus deposit deductions.
+const EARNINGS_SQL = "SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE user_id = ? AND type IN ('release_fee', 'deposit_deduction')";
+
 /* ── Read: own profile ────────────────────────────── */
 router.get('/profile', requireAuth, handle(async (req, res) => {
   const id = req.user.id;
@@ -34,7 +39,7 @@ router.get('/profile', requireAuth, handle(async (req, res) => {
       listings:      await count("SELECT COUNT(*) AS n FROM tools WHERE owner_id = ? AND status != 'removed'", id),
       timesLent:     await count("SELECT COUNT(*) AS n FROM loans WHERE owner_id = ? AND status = 'completed'", id),
       timesBorrowed: await count("SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status = 'completed'", id),
-      earnings:      await count("SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE user_id = ? AND type IN ('release_fee', 'deposit_deduction')", id),
+      earnings:      await count(EARNINGS_SQL, id),
     },
     rating: await ratingSummary("target_type = 'user' AND target_user_id = ?", id),
     trustHistory: await trustHistory(id),
@@ -137,7 +142,7 @@ router.get('/counts', requireAuth, handle(async (req, res) => {
   const isAdmin = req.user.role === 'admin';
   res.json({
     unread:   await count('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0', id),
-    incoming: await count("SELECT COUNT(*) AS n FROM loans WHERE owner_id = ? AND ((status = 'pending' AND awaiting = 'lender') OR status IN ('confirmed', 'return_pending'))", id),
+    incoming: await count(INCOMING_SQL, id),
     myLoans:  await count("SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND (status IN ('awaiting_payment', 'confirmed', 'active') OR (status = 'pending' AND awaiting = 'borrower'))", id),
     messages: isAdmin ? 0 : await count('SELECT COUNT(*) AS n FROM messages m JOIN loans l ON l.id = m.loan_id WHERE (l.borrower_id = ? OR l.owner_id = ?) AND m.sender_id != ? AND m.read_at IS NULL', id, id, id),
     disputes: isAdmin
@@ -185,8 +190,8 @@ router.get('/dashboard', requireAuth, handle(async (req, res) => {
       borrowing: await count(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status IN (${sqlList(COMMITTED)})`, user.id),
       overdue:   await count("SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status = 'active' AND end_date < ?", user.id, today()),
       listings:  await count("SELECT COUNT(*) AS n FROM tools WHERE owner_id = ? AND status != 'removed'", user.id),
-      incoming:  await count("SELECT COUNT(*) AS n FROM loans WHERE owner_id = ? AND ((status = 'pending' AND awaiting = 'lender') OR status IN ('confirmed', 'return_pending'))", user.id),
-      earnings:  await count("SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE user_id = ? AND type IN ('release_fee', 'deposit_deduction')", user.id),
+      incoming:  await count(INCOMING_SQL, user.id),
+      earnings:  await count(EARNINGS_SQL, user.id),
     },
     flagged: !!user.flagged,
     blocked: await borrowerBlockReason(user.id),

@@ -43,7 +43,9 @@ const cleanText = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' '
 const cleanMultiline = (value, max) => String(value ?? '').trim().replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, max);
 const ref = prefix => `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 const rm = sen => `RM ${(sen / 100).toFixed(2)}`;
-const sqlNow = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+/** A moment (default: now) in the database's UTC text format 'YYYY-MM-DD HH:MM:SS'. */
+const sqlTime = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+const imageUrl = relPath => (relPath ? '/uploads/' + relPath : null);
 
 const today = () => new Date().toLocaleDateString('en-CA');          // YYYY-MM-DD, server local time
 function addDays(dateStr, days) {
@@ -81,7 +83,7 @@ function publicUser(row) {
     campusId: row.campus_id,
     department: row.department,
     departmentName: PROGRAMMES[row.department] || (row.role === 'admin' ? 'Administration' : row.department),
-    avatar: row.avatar_path ? '/uploads/' + row.avatar_path : null,
+    avatar: imageUrl(row.avatar_path),
     status: row.status,
     trustPoints: row.trust_points,
     flagged: !!row.flagged,
@@ -219,12 +221,10 @@ async function saveImage(dataUrl, folder) {
 
 const deleteImage = relPath => storage.remove(relPath);
 
-const imageUrl = relPath => (relPath ? '/uploads/' + relPath : null);
-
 module.exports = {
-  config, IS_PROD, SESSION_COOKIE, CATEGORIES, CONDITIONS, PROGRAMMES,
+  config, IS_PROD, SESSION_COOKIE, CATEGORIES, CONDITIONS,
   COMMITTED, OPEN, FINAL, sqlList,
-  sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, sqlNow, today, addDays, daysBetween, isDateStr, isDateTimeStr,
+  sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, sqlTime, today, addDays, daysBetween, isDateStr, isDateTimeStr,
   HttpError, fail, handle, transaction, ratingSummary, publicUser, canRateInChat,
   createSession, getSessionUser, requireAuth, requireAdmin, requireStudent, isUserOnline,
   notify, notifyAdmins, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll,

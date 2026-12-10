@@ -303,4 +303,4 @@ router.delete('/:id', requireAuth, handle(async (req, res) => {
   res.json({ message: 'Listing removed from the catalog.' });
 }));
 
-module.exports = { router, serializeTool, serializeReview, TOOL_SELECT, REMOVAL_REASONS };
+module.exports = { router, serializeTool, TOOL_SELECT };

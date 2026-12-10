@@ -121,61 +121,43 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
       <button class="modal-close" onclick="hideForgotModal()" aria-label="Close">&times;</button>
 
-      <!-- Step 1: request code -->
-      <div class="reset-step active" id="resetStep1">
-        <h3 id="forgotTitle">Reset your password</h3>
-        <p>Enter your campus email and we'll send you a 6-digit code to reset your password.</p>
-        <form onsubmit="requestResetCode(event)" novalidate>
-          <div class="form-group">
-            <label for="resetEmail" class="sr-only">Email address</label>
-            <div class="input-wrapper">
-              <input type="email" id="resetEmail" placeholder="yourname@student.tarc.edu.my" autocomplete="email" />
-            </div>
-            <span class="error-msg" id="resetEmailErr" aria-live="polite"></span>
-          </div>
-          <button type="submit" class="btn-primary btn-full" id="resetRequestBtn">
-            <span class="btn-text">Send Reset Code</span>
-          </button>
-        </form>
-      </div>
-
-      <!-- Step 2: enter code + new password -->
-      <div class="reset-step" id="resetStep2">
-        <h3>Check your email</h3>
-        <p id="resetSentText">Enter the 6-digit code and choose a new password.</p>
-        <div class="dev-code" id="devCodeBox" hidden>
-          <span>Local testing (no email service): your code is <strong id="devCode"></strong></span>
+      <h3 id="forgotTitle">Reset your password</h3>
+      <p>Enter the email, ID and phone number you registered with, then choose a new password.</p>
+      <div class="form-alert" id="resetAlert" role="alert" hidden></div>
+      <form id="resetForm" onsubmit="submitPasswordReset(event)" novalidate>
+        <div class="form-group">
+          <label for="resetEmail">Campus email</label>
+          <div class="input-wrapper"><input type="email" id="resetEmail" placeholder="yourname@student.tarc.edu.my" autocomplete="email" /></div>
+          <span class="error-msg" id="resetEmailErr" aria-live="polite"></span>
         </div>
-        <form onsubmit="submitNewPassword(event)" novalidate>
-          <div class="form-group">
-            <label for="resetCode">Reset code</label>
-            <div class="input-wrapper">
-              <input type="text" id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="code-input" />
-            </div>
-            <span class="error-msg" id="resetCodeErr" aria-live="polite"></span>
+        <div class="form-group">
+          <label for="resetCampusId">Student / Staff ID</label>
+          <div class="input-wrapper"><input type="text" id="resetCampusId" placeholder="e.g. 21WMR12345" autocomplete="off" maxlength="15" /></div>
+          <span class="error-msg" id="resetCampusIdErr" aria-live="polite"></span>
+        </div>
+        <div class="form-group">
+          <label for="resetPhone">Phone number</label>
+          <div class="input-wrapper"><input type="tel" id="resetPhone" placeholder="012-3456789" autocomplete="tel" inputmode="tel" /></div>
+          <span class="error-msg" id="resetPhoneErr" aria-live="polite"></span>
+        </div>
+        <div class="form-group">
+          <label for="resetPassword">New password</label>
+          <div class="input-wrapper">
+            <input type="password" id="resetPassword" autocomplete="new-password" placeholder="Create a new password" />
+            <button type="button" class="toggle-pw" onclick="togglePassword('resetPassword', this)" aria-label="Show password">Show</button>
           </div>
-          <div class="form-group">
-            <label for="resetPassword">New password</label>
-            <div class="input-wrapper">
-              <input type="password" id="resetPassword" autocomplete="new-password" placeholder="Create a new password" />
-              <button type="button" class="toggle-pw" onclick="togglePassword('resetPassword', this)" aria-label="Show password">Show</button>
-            </div>
-            <span class="error-msg" id="resetPasswordErr" aria-live="polite"></span>
-          </div>
-          <div class="form-group">
-            <label for="resetConfirm">Confirm new password</label>
-            <div class="input-wrapper">
-              <input type="password" id="resetConfirm" autocomplete="new-password" placeholder="Re-enter new password" />
-            </div>
-            <span class="error-msg" id="resetConfirmErr" aria-live="polite"></span>
-          </div>
-          <button type="submit" class="btn-primary btn-full" id="resetSubmitBtn">
-            <span class="btn-text">Update Password</span>
-          </button>
-          <button type="button" class="link-btn" onclick="goToResetStep(1)">Use a different email</button>
-        </form>
-      </div>
-
+          <span class="error-msg" id="resetPasswordErr" aria-live="polite"></span>
+        </div>
+        <div class="form-group">
+          <label for="resetConfirm">Confirm new password</label>
+          <div class="input-wrapper"><input type="password" id="resetConfirm" autocomplete="new-password" placeholder="Re-enter new password" /></div>
+          <span class="error-msg" id="resetConfirmErr" aria-live="polite"></span>
+        </div>
+        <button type="submit" class="btn-primary btn-full" id="resetSubmitBtn">
+          <span class="btn-text">Update Password</span>
+        </button>
+      </form>
+      <p class="reset-help">Details changed or forgotten? Ask the system admin to reset your password.</p>
     </div>
   </div>
 

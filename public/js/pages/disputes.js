@@ -24,7 +24,7 @@ App.ready(async user => {
     const myRole = d.viewerRole;
     return `
       <article class="loan-card dispute-card ${d.status === 'open' ? 'overdue' : ''}" data-dispute-id="${d.id}">
-        <div class="thumb">${App.toolImage(d.tool.image, { small: true, alt: d.tool.name, category: d.tool.category })}</div>
+        <div class="thumb">${App.toolImage(d.tool.image, { small: true, alt: d.tool.name })}</div>
         <div>
           <span class="loan-ref">${esc(d.ref)} · booking ${esc(d.loan.ref)}</span>
           <div class="loan-card-head"><span class="loan-card-title">${esc(d.typeName)}</span>${disputeBadge(d.status)}</div>

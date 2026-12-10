@@ -12,7 +12,6 @@
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "express": "^4.22.3",
-    "nodemailer": "^6.9.16",
     "pg": "^8.23.1"
   },
   "main": "server.js",

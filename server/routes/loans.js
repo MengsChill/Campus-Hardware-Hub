@@ -16,7 +16,7 @@ const crypto  = require('node:crypto');
 const express = require('express');
 const { db } = require('../db');
 const {
-  config, CATEGORIES, COMMITTED, OPEN, FINAL, sqlList, rm, sqlNow,
+  config, CATEGORIES, COMMITTED, OPEN, FINAL, sqlList, rm, sqlTime,
   cleanText, cleanMultiline, today, addDays, daysBetween, isDateStr, isDateTimeStr, now,
   fail, handle, transaction, imageUrl, requireAuth, requireStudent, requireAdmin, isUserOnline, canRateInChat,
   notify, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll, saveImage,
@@ -179,7 +179,7 @@ async function loadForAction(req, roles, statuses) {
 
 const respond = async (res, req, loanId, message, extra = {}) => res.json({ message, loan: await serializeOne(await getLoanRow(loanId), req.user), ...extra });
 
-function readHandover(body, startDate, endDate, errors) {
+function readHandover(body, startDate, errors) {
   const time = String(body.handoverTime || '').replace('T', ' ').slice(0, 16);
   const location = cleanText(body.handoverLocation, 120);
   if (!isDateTimeStr(time)) errors.handoverTime = 'Choose a handover date and time.';
@@ -338,7 +338,7 @@ router.post('/', requireStudent, handle(async (req, res) => {
     else if (days > maxDays) errors.endDate = `The lender allows at most ${maxDays} day${maxDays === 1 ? '' : 's'} for this item.`;
   }
   if (message.length < 5) errors.message = 'Tell the lender briefly what you need it for.';
-  const handover = isDateStr(startDate) ? readHandover(body, startDate, endDate, errors) : null;
+  const handover = isDateStr(startDate) ? readHandover(body, startDate, errors) : null;
   if (Object.keys(errors).length) fail(400, 'Please fix the highlighted fields.', errors);
 
   const conflict = await findConflict(toolId, startDate, endDate);
@@ -447,7 +447,7 @@ router.post('/:id/counter', requireStudent, handle(async (req, res) => {
   const { row, role } = await loadForAction(req, ['borrower', 'lender'], ['pending']);
   if (row.awaiting !== role) fail(409, 'Waiting for the other party to respond.');
   const errors = {};
-  const handover = readHandover(req.body || {}, row.start_date, row.end_date, errors);
+  const handover = readHandover(req.body || {}, row.start_date, errors);
   const message = cleanText(req.body?.message, 300);
   if (Object.keys(errors).length) fail(400, 'Please fix the highlighted fields.', errors);
   if (handover.time === row.handover_time && handover.location === row.handover_location) fail(400, 'Change the time or the place to make a counter-offer.');
@@ -650,7 +650,7 @@ async function skipIfMovedOn(fn) {
 
 async function runJobs() {
   // Unpaid bookings expire.
-  const cutoff = new Date(Date.now() - config.PAYMENT_WINDOW_MINUTES * 60000).toISOString().slice(0, 19).replace('T', ' ');
+  const cutoff = sqlTime(Date.now() - config.PAYMENT_WINDOW_MINUTES * 60000);
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'awaiting_payment' AND l.created_at < ?`, cutoff)) {
     await skipIfMovedOn(() => expireUnpaid(row));
   }
@@ -663,7 +663,7 @@ async function runJobs() {
   }
 
   // Returns the lender never inspected are completed (deposit back to borrower).
-  const inspectCutoff = new Date(Date.now() - config.AUTO_COMPLETE_INSPECTION_DAYS * 86400000).toISOString().slice(0, 19).replace('T', ' ');
+  const inspectCutoff = sqlTime(Date.now() - config.AUTO_COMPLETE_INSPECTION_DAYS * 86400000);
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'return_pending' AND l.returned_at < ?`, inspectCutoff)) {
     const result = await skipIfMovedOn(() => transaction(() => completeLoan(row)));
     if (!result) continue;
@@ -686,4 +686,4 @@ async function runJobs() {
   }
 }
 
-module.exports = { router, serializeLoan, serializeLoans, serializeOne, LOAN_SELECT, getLoanRow, completeLoan, runJobs, borrowerBlockReason, loanRef, setLoan };
+module.exports = { router, serializeLoans, LOAN_SELECT, getLoanRow, completeLoan, runJobs, borrowerBlockReason, loanRef, setLoan };

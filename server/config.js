@@ -3,8 +3,7 @@
    ============================================================ */
 
 module.exports = {
-  /* Module 1 – accounts */
-  STUDENT_DOMAIN: '@student.tarc.edu.my',
+  /* Module 1 – accounts (email and ID formats live in public/js/field-rules.js) */
   // Admin registration secret. Set ADMIN_SECRET_CODE in the environment for a
   // real deployment; the default below is for local development only.
   ADMIN_SECRET_CODE: process.env.ADMIN_SECRET_CODE || 'CHH-ADMIN-2026',

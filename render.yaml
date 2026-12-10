@@ -24,6 +24,3 @@ services:
         generateValue: true
       - key: NODE_OPTIONS
         value: --disable-warning=ExperimentalWarning
-      # Optional: to email password-reset codes, add SMTP_HOST, SMTP_PORT, SMTP_USER,
-      # SMTP_PASS and MAIL_FROM on the Render dashboard. Without SMTP_HOST,
-      # "Forgot password?" is hidden.

@@ -83,4 +83,4 @@ async function serve(req, res, next) {
   }
 }
 
-module.exports = { UPLOAD_DIR, remote, setup, save, remove, serve };
+module.exports = { setup, save, remove, serve };
