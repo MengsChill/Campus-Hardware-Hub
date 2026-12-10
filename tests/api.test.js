@@ -325,26 +325,6 @@ test('role checks: students cannot use admin APIs or pages', async () => {
   assert.equal(res.status, 302);
 });
 
-test('admin resets a forgotten password: old sessions end and the temporary password works', async () => {
-  const daniel = await signIn('daniel@student.tarc.edu.my', 'Probe#Scope26');
-  const users = (await admin('/api/admin/users?q=daniel')).data.users;
-  const id = users[0].id;
-
-  assert.equal((await borrower(`/api/admin/users/${id}/reset-password`, {})).status, 403);   // students cannot
-  const res = await admin(`/api/admin/users/${id}/reset-password`, {});
-  assert.equal(res.status, 200);
-  assert.match(res.data.tempPassword, /^Temp-[0-9a-f]{8}-\d{2}$/);
-
-  assert.equal((await daniel('/api/me/profile')).status, 401);              // signed out everywhere
-  const login = await fetch(base + '/api/auth/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'daniel@student.tarc.edu.my', password: 'Probe#Scope26' }),
-  });
-  assert.equal(login.status, 401);                                         // old password no longer works
-  const again = await signIn('daniel@student.tarc.edu.my', res.data.tempPassword);
-  assert.equal((await again('/api/me/password', { currentPassword: res.data.tempPassword, newPassword: 'Probe#Scope26' })).status, 200);
-});
-
 test('forgot password: email, ID and phone must all match, and guessing is locked out', async () => {
   const reset = body => fetch(base + '/api/auth/reset', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

@@ -108,7 +108,7 @@ router.post('/deactivate', requireAuth, handle(async (req, res) => {
   const blockers = await deactivationBlockers(req.user.id);
   if (blockers.length) fail(409, `You cannot deactivate yet: ${blockers.join(' and ')}.`);
   if (req.user.role === 'admin' && await count("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active'") <= 1) {
-    fail(409, 'You are the only active admin. Promote another admin first.');
+    fail(409, 'You are the only active admin. Register another admin account first.');
   }
   await db.run("UPDATE users SET status = 'deactivated' WHERE id = ?", req.user.id);
   await db.run("UPDATE tools SET status = 'removed', removed_reason = 'Owner deactivated their account' WHERE owner_id = ? AND status != 'removed'", req.user.id);

@@ -1,15 +1,13 @@
 /* ============================================================
-   Admin routes: users (flag review, suspend, roles, password reset) and reports.
+   Admin routes: users (flag review, suspend / reactivate / restore) and reports.
    Listing moderation: /api/tools?scope=all + DELETE /api/tools/:id
    Bookings oversight: /api/loans?as=all + POST /api/loans/:id/void
    Disputes: /api/disputes
    ============================================================ */
 
-const crypto  = require('node:crypto');
 const express = require('express');
-const bcrypt  = require('bcryptjs');
-const { db, BCRYPT_ROUNDS } = require('../db');
-const { config, CATEGORIES, COMMITTED, OPEN, sqlList, today, cleanText, fail, handle, publicUser, requireAdmin, notify } = require('../helpers');
+const { db } = require('../db');
+const { config, CATEGORIES, COMMITTED, sqlList, today, cleanText, fail, handle, publicUser, requireAdmin, notify } = require('../helpers');
 const { serializeLoans, LOAN_SELECT } = require('./loans');
 
 const router = express.Router();
@@ -81,30 +79,6 @@ router.post('/users/:id/status', handle(async (req, res) => {
     await notify(user.id, 'Account reactivated', 'Your account has been reactivated by the admin.');
   }
   res.json({ message: status === 'suspended' ? `${user.full_name} has been suspended and signed out.` : `${user.full_name} has been reactivated.` });
-}));
-
-router.post('/users/:id/role', handle(async (req, res) => {
-  const user = await getTarget(req);
-  const role = req.body?.role === 'admin' ? 'admin' : 'student';
-  if (role === 'admin') {
-    const open = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE (borrower_id = ? OR owner_id = ?) AND status IN (${sqlList(OPEN)})`, user.id, user.id)).n;
-    if (open) fail(409, `${user.full_name} still has bookings in progress. They must be finished before promotion.`);
-  }
-  await db.run('UPDATE users SET role = ?, flagged = 0 WHERE id = ?', role, user.id);
-  await notify(user.id, 'Account role changed', role === 'admin' ? 'You have been given admin access.' : 'Your admin access has been removed.');
-  res.json({ message: role === 'admin' ? `${user.full_name} is now an admin.` : `${user.full_name} is now a student.` });
-}));
-
-// Forgotten password: the admin gives the user a one-time temporary password,
-// and the user changes it in My Profile after signing in.
-router.post('/users/:id/reset-password', handle(async (req, res) => {
-  const user = await getTarget(req);
-  const tempPassword = 'Temp-' + crypto.randomBytes(4).toString('hex') + '-' + crypto.randomInt(10, 100);
-  await db.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(tempPassword, BCRYPT_ROUNDS), user.id);
-  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);          // sign out everywhere
-  await db.run('DELETE FROM login_attempts WHERE email = ?', user.email);   // lift any sign-in lockout
-  await notify(user.id, 'Password reset by admin', 'An admin reset your password. Change the temporary password in My Profile → Change password.', 'profile.html');
-  res.json({ message: `Password reset for ${user.full_name}.`, tempPassword });
 }));
 
 /* ── Reports ──────────────────────────────────────── */

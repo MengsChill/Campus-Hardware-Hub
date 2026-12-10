@@ -1,7 +1,6 @@
 /* ============================================================
    Auth routes: register, login (with lockout), logout, current user,
    and forgot password (email + campus ID + phone must all match).
-   An admin can also reset a password (POST /api/admin/users/:id/reset-password).
    ============================================================ */
 
 const crypto  = require('node:crypto');

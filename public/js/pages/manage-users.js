@@ -1,5 +1,5 @@
 /* ============================================================
-   Admin – Manage Users (flag review, suspend, roles, password reset, Trust Points)
+   Admin – Manage Users (flag review, suspend / reactivate / restore, Trust Points)
    ============================================================ */
 
 App.ready(async () => {
@@ -21,10 +21,6 @@ App.ready(async () => {
         ${u.status === 'active'
           ? '<button type="button" class="btn-sm danger" data-act="suspend">Suspend</button>'
           : `<button type="button" class="btn-sm success" data-act="activate">${u.status === 'deactivated' ? 'Restore' : 'Reactivate'}</button>`}
-        ${u.role === 'student'
-          ? '<button type="button" class="btn-sm" data-act="promote">Make admin</button>'
-          : '<button type="button" class="btn-sm" data-act="demote">Make student</button>'}
-        <button type="button" class="btn-sm" data-act="resetPassword">Reset password</button>
       </div>`;
     return `
       <tr data-id="${u.id}" class="${u.flagged && u.status === 'active' ? 'row-flagged' : ''}">
@@ -83,35 +79,11 @@ App.ready(async () => {
     }));
   }
 
-  // Forgotten password: show the temporary password once so the admin can pass it on.
-  async function resetPassword(user) {
-    const ok = await App.confirm({
-      title: 'Reset password', confirmText: 'Reset Password',
-      message: `Reset the password for ${user.fullName}? They will be signed out, and you will get a temporary password to give them.`,
-    });
-    if (!ok) return;
-    try {
-      const res = await App.api(`/api/admin/users/${user.id}/reset-password`, {});
-      App.modal({
-        title: 'Temporary password',
-        body: `
-          <p style="font-size:14px;color:var(--gray-700);margin-bottom:12px;">Give this password to <strong>${esc(user.fullName)}</strong> (${esc(user.email)}). It is shown only once.</p>
-          <div class="pin-box"><div class="pin-digits" style="letter-spacing:1px;">${esc(res.tempPassword)}</div></div>
-          <p class="field-hint" style="margin-top:10px;">Ask them to change it in My Profile → Change password after signing in.</p>`,
-        footer: '<button type="button" class="btn-primary" data-close>Done</button>',
-      });
-    } catch (err) { showToast(err.message, 'error'); }
-  }
-
   const ACTIONS = {
     suspend:  u => ({ url: 'status', body: { status: 'suspended' }, title: 'Suspend user', danger: true, confirmText: 'Suspend',
                       message: `Suspend ${u.fullName}? They will be signed out immediately and cannot sign in. Their listings are hidden from the catalog.` }),
     activate: u => ({ url: 'status', body: { status: 'active' }, title: 'Reactivate user', confirmText: 'Reactivate',
                       message: `Reactivate ${u.fullName}? They will be able to sign in again.` }),
-    promote:  u => ({ url: 'role', body: { role: 'admin' }, title: 'Grant admin access', confirmText: 'Make Admin',
-                      message: `Give ${u.fullName} admin access? Admins moderate listings, users and disputes, but cannot rent or lend.` }),
-    demote:   u => ({ url: 'role', body: { role: 'student' }, title: 'Remove admin access', danger: true, confirmText: 'Make Student',
-                      message: `Remove admin access from ${u.fullName}?` }),
   };
 
   body.addEventListener('click', async e => {
@@ -120,7 +92,6 @@ App.ready(async () => {
     const user = users.find(u => u.id === Number(btn.closest('[data-id]').dataset.id));
     if (btn.dataset.act === 'view') return App.showUserProfile(user.id);
     if (btn.dataset.act === 'review') return reviewFlag(user);
-    if (btn.dataset.act === 'resetPassword') return resetPassword(user);
     const action = ACTIONS[btn.dataset.act](user);
     if (!await App.confirm(action)) return;
     try {
