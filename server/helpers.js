@@ -229,7 +229,7 @@ async function saveImage(dataUrl, folder) {
 const deleteImage = relPath => storage.remove(relPath);
 
 module.exports = {
-  config, IS_PROD, SESSION_COOKIE, CATEGORIES, CONDITIONS,
+  config, SESSION_COOKIE, CATEGORIES, CONDITIONS,
   COMMITTED, OPEN, FINAL, sqlList,
   sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, plural, sqlTime, today, addDays, daysBetween, isDateStr, isDateTimeStr,
   HttpError, fail, handle, transaction, count, ratingSummary, publicUser, canRateInChat,

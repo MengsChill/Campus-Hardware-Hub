@@ -213,4 +213,4 @@ router.post('/:id/settle', requireAdmin, handle(async (req, res) => {
   res.json({ message: `Closed as settled by both parties. ${rm(deduction)} paid to the lender; no Trust Point penalty.` });
 }));
 
-module.exports = { router, TYPES };
+module.exports = { router };

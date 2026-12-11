@@ -1,61 +1,68 @@
 # Campus Hardware Lending System
 
-A peer-to-peer platform where students rent out the hardware and tools they own to other
-students. Payments go into escrow, the handover is verified face to face with a 4-digit PIN,
-disputes are settled by admins from the held deposit, and every student has Trust Points
-that rise and fall with their behaviour.
+A peer-to-peer web app where students rent out the hardware and tools they own to other
+students. Payments are held in escrow, the handover is verified face to face with a 4-digit
+PIN, admins settle disputes from the held deposit, and every student has Trust Points that
+rise and fall with their behaviour.
 
-## Running it
+## Technologies
 
-Requires **Node.js 22.13 or newer**.
+| Part | Technology |
+|------|------------|
+| Server | Node.js 22 + Express 4 |
+| Database | PostgreSQL: Supabase online, or PGlite (PostgreSQL running inside Node) on your own computer |
+| Front end | Plain HTML, CSS and JavaScript (no framework, no build step) |
+| Security | bcrypt password hashing, HttpOnly session cookies |
+| Tests | Node's built-in test runner (`node --test`) |
 
-```bash
-npm install
-npm run dev                          # local database in data/, photos in uploads/
-npm run dev:supabase                 # use the shared Supabase database (needs a .env file)
-```
+## How to run it
 
-The data is stored in **Supabase** (PostgreSQL + Storage) when `DATABASE_URL` is set, so the
-Render link keeps everything permanently. Without it, the app uses a private local database
-in `data/pglite` and photos in `uploads/`. Delete both folders to start again from empty.
-
-To use Supabase on your laptop, put the settings below in a `.env` file. Never commit `.env`.
-
-**First admin:** the site starts with no accounts. Register, choose **Admin**, and enter the
-admin secret code (`ADMIN_SECRET_CODE`; on Render it is under the service's **Environment** tab).
-
-No hardware is listed at the start. Add items through **My Listings → Add a listing**.
+**Requirement:** [Node.js](https://nodejs.org) **22.13 or newer** (check with `node -v`).
 
 ```bash
-npm test           # API tests on a temporary local database (escrow flow, auth, paging)
+npm install        # install the dependencies (once)
+npm run dev        # start the website
 ```
 
-### Settings (environment variables)
+Then open **http://localhost:3000** in a browser.
+
+No database setup and no `.env` file are needed: `npm run dev` creates a local database in
+`data/pglite` and stores photos in `uploads/` automatically. Delete those two folders to
+start again from empty.
+
+### First use
+
+The site starts with no accounts and no listings.
+
+1. **Create an admin:** open **Register**, choose **Admin**, use a staff email
+   (e.g. `name@tarc.edu.my`), a staff ID such as `T98765432`, and the admin secret code. The local default code is
+   **`CHH-ADMIN-2026`** (change it with `ADMIN_SECRET_CODE`).
+2. **Create students:** register with a `@student.tarc.edu.my` email.
+3. **Add money:** students pay with *Campus Credit*, a simulated wallet. Top up
+   RM 10/20/50/100 on the **Wallet** page (no real money is involved).
+4. **List an item:** **My Listings → Add a listing**, then book it from another student account.
+
+### All commands
+
+| Command | What it does |
+|---------|--------------|
+| `npm install` | Installs the dependencies |
+| `npm run dev` | Starts the site with the local database and restarts it when a file changes |
+| `npm start` | Starts the site without auto-restart (used by the live server on Render) |
+| `npm run dev:supabase` | Starts the site using the Supabase database from your `.env` file |
+| `npm test` | Runs the automated tests on a temporary database (your data is not touched) |
+
+### Settings (optional environment variables)
+
+Copy `.env.example` to `.env` to use them. Never commit `.env`: it holds passwords.
 
 | Variable | Purpose |
 |----------|---------|
-| `DATABASE_URL` | Supabase **Session pooler** connection string. Unset = local database |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Store photos in a private Supabase Storage bucket (`uploads`). Unset = local `uploads/` folder |
+| `DATABASE_URL` | Supabase **Session pooler** connection string. Not set = local database |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Store photos in a private Supabase Storage bucket. Not set = local `uploads/` folder |
 | `ADMIN_SECRET_CODE` | Secret code required to register an admin account |
-| `DATA_DIR`, `UPLOAD_DIR` | Where the local database and photos are stored (when Supabase is not used) |
-
-### Deploying on Render
-
-`render.yaml` uses the **free plan**. Render's own disk is wiped on every restart, so all
-data and photos live in Supabase instead. `DATABASE_URL`, `SUPABASE_URL` and
-`SUPABASE_SERVICE_ROLE_KEY` are stored in the Render environment group **Campus Hardware Hub**,
-which `render.yaml` links to the service. The tables and the photo bucket are created
-automatically on first start.
-
-The service runs in **Singapore**, the same region as the Supabase project. Every page makes
-several database queries, so the two must stay close together for the site to feel fast.
-
-### Testing
-
-The site starts with no accounts or hardware: register them through the website.
-**Admin registration secret code:** `CHH-ADMIN-2026` (change it with the `ADMIN_SECRET_CODE`
-environment variable). **Payments:** students pay with Campus Credit. New accounts start
-at RM 0; top up RM 10/20/50/100 on the **Wallet** page (simulated, no real money).
+| `PORT` | Port number (default 3000) |
+| `DATA_DIR`, `UPLOAD_DIR` | Where the local database and photos are stored |
 
 ## The six modules
 
@@ -96,22 +103,55 @@ All rule numbers (Trust Points, limits, time windows) live in **`server/config.j
 - Images resized in the browser, verified by file signature on the server, served only to signed-in users.
 - Payments use a **simulated Campus Credit wallet**: no real money and no card details are involved.
 
-## Project structure
+## Folder structure
 
 ```
-server.js               Express app: pages, API mounting, background jobs
-server/                 Back end
-  config.js             All business rules (Trust Points, limits, windows, admin code)
-  db.js                 PostgreSQL schema and query helpers
-  storage.js            Photo storage (Supabase Storage or local uploads/)
-  helpers.js            Sessions, guards, notifications, Trust Points, escrow ledger, uploads
-  routes/               auth · tools · loans · disputes · reviews · account · admin
-public/                 Front end (served to the browser)
-  *.html                One file per page
-  js/app.js             App shell + shared UI (modals, uploads, chat, receipts, profiles)
-  js/tools-ui.js        Listing cards and the booking form
-  js/loans-ui.js        Booking cards and every workflow action
-  js/pages/*.js         One script per page
-  css/                  style.css (auth + theme) · dashboard.css (layout) · app.css (components)
-tests/                  API and production-mode tests
+server.js                 Starts Express: security headers, API routes, pages, background jobs
+server/                   Back end
+  config.js               All business rules in one place (Trust Points, limits, time windows)
+  db.js                   Database connection, table definitions, query helpers
+  helpers.js              Shared tools: sessions, login guards, notifications, Trust Points, escrow
+  wallet.js               Campus Credit balance (the only code that changes it)
+  storage.js              Photo storage (Supabase Storage or the local uploads/ folder)
+  routes/                 One file per part of the API
+    auth.js               Register, login, logout, forgot password       (/api/auth)
+    account.js            My profile, notifications, public profiles       (/api/me, /api/users)
+    tools.js              Listings: add, search, edit, remove               (/api/tools)
+    loans.js              Bookings, payment, handover PIN, chat, jobs       (/api/loans)
+    disputes.js           Claims and admin decisions                        (/api/disputes)
+    reviews.js            Ratings, reviews and moderation                   (/api/reviews)
+    wallet.js             Wallet balance and top-ups                        (/api/wallet)
+    support.js            Contact Admin tickets                             (/api/support)
+    admin.js              Admin user management and reports                 (/api/admin)
+public/                   Front end (sent to the browser)
+  *.html                  One file per page
+  favicon.svg             Browser tab icon
+  css/                    style.css (sign-in pages + colours) · dashboard.css (layout) · app.css (components)
+  js/                     Scripts shared by several pages
+    auth.js               Talks to the API; sign-in page and form helpers (loaded on every page)
+    app.js                Menu, top bar and shared UI: dialogs, photo upload, receipts, profiles
+    tools-ui.js           Listing cards and the booking form
+    loans-ui.js           Booking cards and every booking action (pay, accept, PIN, return…)
+    chat.js               Booking chat window
+    field-rules.js        Form rules (email, ID, phone) shared by the browser and the server
+    password-rules.js     Password rules shared by the browser and the server
+    pages/                One script per page, named after its HTML file
+tests/                    Automated tests
+  api.test.js             The whole booking, payment, refund and dispute flow through the API
+  field-rules.test.js     Form and password rules
+  production.test.js      Security headers and caching in production mode
+render.yaml               Deployment settings for Render (the live website)
+.env.example              Template for the optional settings
 ```
+
+Folders created automatically and not part of the source: `node_modules/` (by `npm install`),
+`data/` and `uploads/` (local database and photos). All three are ignored by Git.
+
+## Deploying on Render
+
+`render.yaml` uses Render's **free plan**. Render's disk is wiped on every restart, so the
+database and photos live in Supabase. `DATABASE_URL`, `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are kept in the Render environment group **Campus Hardware Hub**,
+and Render generates its own `ADMIN_SECRET_CODE` (see the service's **Environment** tab).
+Tables and the photo bucket are created automatically on first start. The service runs in
+Singapore, the same region as the Supabase project, so database queries stay fast.
