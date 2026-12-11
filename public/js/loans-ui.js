@@ -287,7 +287,7 @@ const LOAN_ACTIONS = {
       const m = App.modal({
         title: 'Inspect returned item',
         body: `
-          <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:12px;">${App.esc(detail.borrower.name)} returned <strong>${App.esc(detail.tool.name)}</strong> ${App.timeAgo(detail.timestamps.returned)}. Compare the item with their photo.</p>
+          <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:12px;">${App.esc(detail.borrower.name)} returned <strong>${App.esc(detail.tool.name)}</strong> (${App.timeAgo(detail.timestamps.returned)}). Compare the item with their photo.</p>
           ${detail.returnPhoto ? `<div class="photo-frame"><img src="${App.esc(detail.returnPhoto)}" alt="Condition photo from borrower" /></div>` : ''}
           ${detail.returnNote ? `<div class="loan-message"><strong>Borrower:</strong> ${App.esc(detail.returnNote)}</div>` : ''}
           <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label for="inspectNote">Note <span class="muted">(optional)</span></label>
@@ -320,7 +320,7 @@ const LOAN_ACTIONS = {
     const promise = formModal({
       title: 'File a claim', submitText: 'File Claim', danger: true,
       body: `
-        <div class="notice info" style="margin-bottom:14px;"><div>An admin reviews the evidence and decides how much of the <strong>${App.money(loan.cost.deposit)}</strong> deposit goes to you. Confirmed violations also cost the borrower Trust Points.</div></div>
+        <div class="notice info" style="margin-bottom:14px;"><div>An admin reviews the evidence and decides how much of the <b>${App.money(loan.cost.deposit)}</b> deposit goes to you. Confirmed violations also cost the borrower Trust Points.</div></div>
         <div class="form-group"><label>Claim type</label>
           <div class="choice-group">${types.map(([v, l], i) => `<label class="choice danger"><input type="radio" name="dType" value="${v}" ${i === 0 ? 'checked' : ''} /> ${l}</label>`).join('')}</div>
           <span class="error-msg" id="typeErr"></span></div>
@@ -363,7 +363,7 @@ const LOAN_ACTIONS = {
       const r = mine(type);
       return `
         <div class="review-form" data-type="${type}">
-          <label>${label}</label>
+          <label>${App.esc(label)}</label>
           <div class="star-input" role="radiogroup" aria-label="${App.esc(label)}">${[1, 2, 3, 4, 5].map(n => `
             <button type="button" data-star="${n}" class="${r && n <= r.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">&starf;</button>`).join('')}</div>
           <textarea class="form-control" rows="2" maxlength="600" placeholder="Written feedback (optional)">${App.esc(r?.comment || '')}</textarea>

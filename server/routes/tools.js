@@ -74,13 +74,18 @@ const toolReviews = async (toolId, viewer) =>
   (await db.all(`${reviews.REVIEW_SELECT} WHERE r.tool_id = ? AND r.target_type = 'tool' AND r.removed = 0 ORDER BY r.id DESC`, toolId))
     .map(r => ({ ...reviews.serialize(r, viewer), toolName: null }));
 
+// A price typed in RM: digits, optionally followed by up to 2 decimal places (5, 5.5, 5.50).
+// A blank box does not match, so an empty price is an error instead of silently becoming RM 0.
+const MONEY_FORMAT = /^\d+(\.\d{1,2})?$/;
+
+/** Check a price in RM and return it in sen (RM 5.50 → 550). */
 function readMoney(value, max, label, field, errors) {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || n > max || Math.round(n * 100) !== Number((n * 100).toFixed(2))) {
+  const amount = Number(value);
+  if (!MONEY_FORMAT.test(String(value ?? '').trim()) || amount > max) {
     errors[field] = `${label} must be between RM 0 and RM ${max}.`;
     return 0;
   }
-  return Math.round(n * 100);
+  return Math.round(amount * 100);
 }
 
 function readToolInput(body) {

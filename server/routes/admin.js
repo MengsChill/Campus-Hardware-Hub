@@ -83,7 +83,6 @@ router.post('/users/:id/status', handle(async (req, res) => {
 
 /* ── Reports ──────────────────────────────────────── */
 router.get('/reports', handle(async (req, res) => {
-  const all = (sql, ...params) => db.all(sql, ...params);
   const sum = type => count('SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE type = ?', type);
 
   const months = [];
@@ -94,11 +93,11 @@ router.get('/reports', handle(async (req, res) => {
     months.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`);
   }
   const monthly = Object.fromEntries(months.map(m => [m, 0]));
-  (await all(`SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS n FROM loans
+  (await db.all(`SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS n FROM loans
        WHERE paid_at IS NOT NULL AND status NOT IN ('declined', 'cancelled', 'voided') GROUP BY month`)).forEach(r => { if (r.month in monthly) monthly[r.month] = r.n; });
 
   const byCategory = Object.fromEntries(Object.keys(CATEGORIES).map(key => [key, 0]));
-  (await all(`SELECT t.category, COUNT(*) AS n FROM loans l JOIN tools t ON t.id = l.tool_id
+  (await db.all(`SELECT t.category, COUNT(*) AS n FROM loans l JOIN tools t ON t.id = l.tool_id
        WHERE l.paid_at IS NOT NULL AND l.status NOT IN ('declined', 'cancelled', 'voided') GROUP BY t.category`)).forEach(r => { byCategory[r.category] = r.n; });
 
   const payments = await sum('payment');
@@ -123,12 +122,12 @@ router.get('/reports', handle(async (req, res) => {
       deductions: await sum('deposit_deduction'),
       held: payments - paidOut,
     },
-    disputes: await all('SELECT status, COUNT(*) AS n FROM disputes GROUP BY status'),
+    disputes: await db.all('SELECT status, COUNT(*) AS n FROM disputes GROUP BY status'),
     monthly: months.map(m => ({ month: m, count: monthly[m] })),
     byCategory: Object.entries(byCategory).map(([key, n]) => ({ category: CATEGORIES[key], count: n })),
-    topTools: await all(`SELECT t.id, t.name, u.full_name AS owner, COUNT(*) AS n FROM loans l JOIN tools t ON t.id = l.tool_id JOIN users u ON u.id = t.owner_id
+    topTools: await db.all(`SELECT t.id, t.name, u.full_name AS owner, COUNT(*) AS n FROM loans l JOIN tools t ON t.id = l.tool_id JOIN users u ON u.id = t.owner_id
                    WHERE l.status IN ('completed', ${sqlList(COMMITTED)}) GROUP BY t.id, t.name, u.full_name ORDER BY n DESC LIMIT 5`),
-    lowestTrust: await all(`SELECT id, full_name AS name, trust_points AS n FROM users WHERE role = 'student' AND status = 'active' ORDER BY trust_points LIMIT 5`),
+    lowestTrust: await db.all(`SELECT id, full_name AS name, trust_points AS n FROM users WHERE role = 'student' AND status = 'active' ORDER BY trust_points LIMIT 5`),
     overdue: await serializeLoans(await db.all(`${LOAN_SELECT} WHERE l.status = 'active' AND l.end_date < ? ORDER BY l.end_date`, today()), req.user),
   });
 }));

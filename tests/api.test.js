@@ -509,3 +509,49 @@ test('dispute: the admin deducts from the deposit, refunds the rest and applies 
   assert.equal((await daniel('/api/wallet')).data.balance, walletBefore + item.deposit - 2000, 'deposit minus RM 20 refunded');
   assert.equal((await daniel('/api/auth/me')).data.user.trustPoints, trustBefore - 20, 'damage penalty applied');
 });
+
+
+test('listing prices: a blank price is an error, a typed RM 0 is allowed, at most 2 decimal places', async () => {
+  const listing = (dailyRate, deposit) => lender('/api/tools', {
+    name: 'Price check kit', category: 'others', condition: 'good', description: 'Checking how prices are read.',
+    specs: '', location: 'Library foyer', maxDays: 7, dailyRate, deposit,
+  });
+  const blank = await listing('', '');
+  assert.equal(blank.status, 400, 'an empty price box must not become RM 0');
+  assert.ok(blank.data.fields.dailyRate && blank.data.fields.deposit);
+  assert.equal((await listing('5.555', '10')).status, 400, 'more than 2 decimal places');
+  assert.equal((await listing('-1', '10')).status, 400, 'negative');
+  assert.equal((await listing('200.01', '10')).status, 400, 'over the maximum daily rate');
+
+  const free = await listing('0', '0');
+  assert.equal(free.status, 201, 'lending for free is allowed when typed on purpose');
+  const priced = await listing('5.50', '20');
+  assert.equal(priced.data.tool.dailyRate, 550, 'RM 5.50 is stored as 550 sen');
+  for (const t of [free, priced]) await lender(`/api/tools/${t.data.tool.id}`, { reasonCode: 'other' }, 'DELETE');
+});
+
+test('two sign-ups with the same email at the same moment: one succeeds, the other gets a clear 409', async () => {
+  const body = {
+    role: 'student', fullName: 'Lim Wei Jie', email: 'weijie@student.tarc.edu.my', phone: '012-3456789',
+    campusId: '24WMR99999', department: 'cs', password: 'Gadget#Lab2026',
+  };
+  const send = () => fetch(base + '/api/auth/register', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then(r => r.status);
+  const statuses = (await Promise.all([send(), send()])).sort();
+  assert.deepEqual(statuses, [201, 409], 'never a 500 server error');
+});
+
+test('wrong handover PINs sent at the same moment all count towards the 5-try limit', async () => {
+  const loan = await book(1);
+  await borrower(`/api/loans/${loan.id}/pay`, {});
+  await lender(`/api/loans/${loan.id}/accept`, {});
+  const realPin = (await borrower(`/api/loans/${loan.id}`)).data.loan.pin;
+  const wrong = ['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777'].filter(p => p !== realPin).slice(0, 7);
+
+  const results = await Promise.all(wrong.map(pin => lender(`/api/loans/${loan.id}/verify-pin`, { pin })));
+  const checked = results.filter(r => /Wrong PIN/.test(r.data.error)).length;
+  assert.equal(checked, 5, 'only 5 guesses are checked, the rest are refused while locked');
+  assert.equal((await lender(`/api/loans/${loan.id}/verify-pin`, { pin: realPin })).status, 423, 'even the right PIN waits for the lock');
+  await borrower(`/api/loans/${loan.id}/cancel`, { reason: 'Test cleanup' });
+});

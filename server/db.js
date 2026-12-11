@@ -246,8 +246,7 @@ const SCHEMA = `
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     type       TEXT NOT NULL,                              -- payment | release_fee | refund | deposit_deduction | topup
     amount     INTEGER NOT NULL,                           -- sen
-    method     TEXT,                                       -- wallet (payments only; card | fpx on old rows)
-    card_last4 TEXT,
+    method     TEXT,                                       -- 'wallet' on payments (Campus Credit)
     reference  TEXT NOT NULL,
     note       TEXT,
     created_at TEXT NOT NULL DEFAULT now_text()

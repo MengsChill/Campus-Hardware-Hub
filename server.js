@@ -78,6 +78,9 @@ app.use('/api', (err, req, res, next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, fields: err.fields });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'The upload is too large.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request.' });
+  // 23505 = PostgreSQL "unique value already exists", e.g. two sign-ups with the same email at the
+  // same moment both pass the "already registered?" check, and the database stops the second one.
+  if (err.code === '23505') return res.status(409).json({ error: 'This already exists. Refresh the page and try again.' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
 });

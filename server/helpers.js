@@ -187,8 +187,8 @@ async function adjustTrust(userId, delta, reason, refType = null, refId = null) 
 async function addTransaction(loanId, userId, type, amount, prefix, extra = {}) {
   if (amount <= 0) return null;
   const reference = ref(prefix);
-  await db.run(`INSERT INTO transactions (loan_id, user_id, type, amount, method, card_last4, reference, note)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, loanId, userId, type, amount, extra.method || null, extra.last4 || null, reference, extra.note || null);
+  await db.run(`INSERT INTO transactions (loan_id, user_id, type, amount, method, reference, note)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`, loanId, userId, type, amount, extra.method || null, reference, extra.note || null);
   return reference;
 }
 

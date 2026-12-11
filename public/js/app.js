@@ -662,14 +662,6 @@ const App = (() => {
     }
   }
 
-  // How a booking was paid. Old bookings may still show a simulated card or bank.
-  function paymentMethod(pay) {
-    if (!pay) return '—';
-    if (pay.method === 'fpx') return `Online banking (${esc(pay.note || '')})`;
-    if (pay.method === 'card') return `Card ending ${esc(pay.last4 || '')}`;
-    return 'Campus Credit';
-  }
-
   async function showReceipt(id) {
     const m = modal({ title: 'Payment receipt', body: loading(),
       footer: '<button type="button" class="btn-secondary" data-close>Close</button>' });
@@ -685,7 +677,7 @@ const App = (() => {
             <dt>Receipt no.</dt><dd>${esc(pay?.reference || '—')}</dd>
             <dt>Booking</dt><dd>${esc(loan.ref)}</dd>
             <dt>Paid on</dt><dd>${fmtDateTime(pay?.createdAt)}</dd>
-            <dt>Method</dt><dd>${paymentMethod(pay)}</dd>
+            <dt>Method</dt><dd>${pay ? 'Campus Credit' : '—'}</dd>
             <dt>Paid by</dt><dd>${esc(loan.borrower.name)}</dd>
             <dt>Lender</dt><dd>${esc(loan.owner.name)}</dd>
             <dt>Item</dt><dd>${esc(loan.tool.name)}</dd>

@@ -265,6 +265,7 @@ router.get('/', requireAuth, handle(async (req, res) => {
 
 router.get('/chat-contacts', requireStudent, handle(async (req, res) => {
   // A lender only sees unpaid bookings here after a chat has started.
+  // $1 (instead of ?) is the signed-in user's id; it is used four times, so it is passed only once.
   const rows = await db.all(`
     SELECT l.id, l.status, t.name AS "itemName",
            p.id AS "peerId", p.full_name AS "peerName", p.avatar_path AS "peerAvatar",
@@ -313,7 +314,7 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   loan.proposals = await db.all(`SELECT p.handover_time AS time, p.location, p.message, p.status, p.created_at AS "createdAt",
                                       p.proposer_id AS "proposerId", u.full_name AS proposer
                                FROM handover_proposals p JOIN users u ON u.id = p.proposer_id WHERE p.loan_id = ? ORDER BY p.id`, row.id);
-  loan.transactions = await db.all(`SELECT t.type, t.amount, t.method, t.card_last4 AS last4, t.reference, t.note, t.created_at AS "createdAt", u.full_name AS party
+  loan.transactions = await db.all(`SELECT t.type, t.amount, t.reference, t.note, t.created_at AS "createdAt", u.full_name AS party
                                   FROM transactions t JOIN users u ON u.id = t.user_id WHERE t.loan_id = ? ORDER BY t.id`, row.id);
   if (row.status === 'completed') {
     loan.myReviews = await db.all(`SELECT id, target_type AS "targetType", rating, comment, created_at AS "createdAt" FROM reviews
@@ -495,14 +496,15 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   const pin = String(req.body?.pin || '');
   const ok = /^\d{4}$/.test(pin) && crypto.timingSafeEqual(Buffer.from(pin), Buffer.from(row.pin));
   if (!ok) {
-    const attempts = row.pin_attempts + 1;
+    // Count the wrong try inside the database (not row.pin_attempts + 1), so several guesses sent
+    // at the same moment all count towards the limit. Same idea as adjustTrust in helpers.js.
+    const { pin_attempts: attempts } = await db.get('UPDATE loans SET pin_attempts = pin_attempts + 1 WHERE id = ? RETURNING pin_attempts', row.id);
     if (attempts >= config.PIN_MAX_ATTEMPTS) {
       await setLoan(row.id, { pin_attempts: 0, pin_locked_until: now() + config.PIN_LOCK_MINUTES * 60000 });
       await logEvent(row.id, req.user.id, 'pin_locked');
       await notify(row.borrower_id, 'Handover PIN locked', `Several wrong PINs were entered for ${row.tool_name}. PIN entry is locked for ${config.PIN_LOCK_MINUTES} minutes.`, 'my-loans.html');
       fail(423, `Wrong PIN. PIN entry is locked for ${config.PIN_LOCK_MINUTES} minutes.`);
     }
-    await setLoan(row.id, { pin_attempts: attempts });
     const left = config.PIN_MAX_ATTEMPTS - attempts;
     fail(400, `Wrong PIN. ${plural(left, 'attempt')} left.`, { pin: 'Wrong PIN.' });
   }
