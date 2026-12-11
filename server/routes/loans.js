@@ -136,13 +136,54 @@ async function serializeLoans(rows, viewer) {
 const serializeOne = async (row, viewer) => (await serializeLoans([row], viewer))[0];
 
 /* ── Rules ────────────────────────────────────────── */
-async function borrowerBlockReason(borrowerId) {
-  const overdue = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status = 'active' AND end_date < ?`, borrowerId, today())).n;
-  if (overdue) return 'You have an overdue item. Return it before booking anything else.';
-  const committed = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status IN (${sqlList(COMMITTED)})`, borrowerId)).n;
-  if (committed >= config.MAX_ACTIVE_BOOKINGS) return `You already have ${config.MAX_ACTIVE_BOOKINGS} confirmed or active bookings, which is the limit.`;
+
+async function borrowerBlockReason(
+  borrowerId,
+  { ignoreTrustFlag = false } = {}
+) {
+  // Block flagged students unless checking an existing paid booking.
+if (!ignoreTrustFlag) {
+  const user = await db.get(
+    'SELECT flagged FROM users WHERE id = ?',
+    borrowerId
+  );
+
+  if (user?.flagged) {
+    return 'Your account is temporarily restricted from new borrowing because it is flagged for Trust Point review. Please contact the administrator.';
+  }
+}
+
+  // Check for overdue items.
+  const overdue = (await db.get(
+    `SELECT COUNT(*) AS n
+     FROM loans
+     WHERE borrower_id = ?
+       AND status = 'active'
+       AND end_date < ?`,
+    borrowerId,
+    today()
+  )).n;
+
+  if (overdue) {
+    return 'You have an overdue item. Return it before booking anything else.';
+  }
+
+  // Check the maximum active booking limit.
+  const committed = (await db.get(
+    `SELECT COUNT(*) AS n
+     FROM loans
+     WHERE borrower_id = ?
+       AND status IN (${sqlList(COMMITTED)})`,
+    borrowerId
+  )).n;
+
+  if (committed >= config.MAX_ACTIVE_BOOKINGS) {
+    return `You already have ${config.MAX_ACTIVE_BOOKINGS} confirmed or active bookings, which is the limit.`;
+  }
+
   return null;
 }
+
 
 /** A committed booking on this tool whose dates overlap [start, end). */
 async function findConflict(toolId, start, end, exceptId = 0) {
@@ -368,6 +409,9 @@ router.post('/', requireStudent, handle(async (req, res) => {
 // The borrower pays rental fee + deposit from their wallet into escrow.
 router.post('/:id/pay', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['borrower'], ['awaiting_payment']);
+    // Prevent flagged students from completing new borrowing payments.
+  const blocked = await borrowerBlockReason(req.user.id);
+  if (blocked) fail(409, blocked);
   // The server enforces the payment window itself; the page's countdown is only a display,
   // and the expiry job may not have run yet (it runs every few minutes, not while the server sleeps).
   const deadline = Date.parse(row.created_at.replace(' ', 'T') + 'Z') + config.PAYMENT_WINDOW_MINUTES * 60000;
@@ -397,7 +441,13 @@ router.post('/:id/accept', requireStudent, handle(async (req, res) => {
   if (row.tool_status !== 'available') fail(409, 'This item is not available (under maintenance or removed).');
   const conflict = await findConflict(row.tool_id, row.start_date, row.end_date, row.id);
   if (conflict) fail(409, 'Another booking for overlapping dates was already confirmed. Decline this one instead.');
-  if (await borrowerBlockReason(row.borrower_id)) fail(409, `${row.borrower_name} cannot take on another booking right now (limit reached or an overdue item).`);
+  const blockReason = await borrowerBlockReason(
+  row.borrower_id,
+  { ignoreTrustFlag: true }
+);
+if (blockReason) {
+  fail(409, `${row.borrower_name} cannot be confirmed: ${blockReason}`);
+}
 
   const pin = String(crypto.randomInt(0, 10000)).padStart(4, '0');
   const note = cleanText(req.body?.note, 300) || row.owner_note;

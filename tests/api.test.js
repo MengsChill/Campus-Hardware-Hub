@@ -21,6 +21,7 @@ const app = require('../server');
 const bcrypt = require('bcryptjs');
 const { db, ready } = require('../server/db');
 const { addCredit, takeCredit, getBalance } = require('../server/wallet');
+const { adjustTrust } = require('../server/helpers');
 
 // The database starts empty, so the tests create their own accounts.
 const TEST_USERS = [
@@ -444,4 +445,140 @@ test('contact admin from the sign-in page: no account needed, linked when the em
 
   for (let i = 0; i < 5; i++) await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' });
   assert.equal((await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' })).status, 429);
+});
+
+test('Trust Point threshold flags a student, blocks new borrowing and unpaid payment, and admin review restores eligibility', async () => {
+  const student = await db.get(
+    'SELECT id FROM users WHERE email = ?',
+    'ahmad@student.tarc.edu.my'
+  );
+
+  const tools = await db.all('SELECT id FROM tools ORDER BY id');
+  assert.ok(tools.length >= 3);
+
+  // Helper to create a booking using a selected hardware item.
+  const makeBooking = async toolId => {
+    const { status, data } = await borrower('/api/loans', {
+      toolId,
+      startDate: localDate(1),
+      endDate: localDate(2),
+      handoverTime: `${localDate(1)} 10:00`,
+      handoverLocation: 'Library foyer',
+      message: 'Needed for a lab assignment.',
+    });
+
+    assert.equal(status, 201, JSON.stringify(data));
+    return data.loan;
+  };
+
+  // Create and pay for an existing booking.
+  const paidLoan = await makeBooking(tools[0].id);
+
+  const paid = await borrower(`/api/loans/${paidLoan.id}/pay`, {});
+  assert.equal(paid.status, 200, JSON.stringify(paid.data));
+
+  // Create another booking which remains unpaid.
+  const unpaidLoan = await makeBooking(tools[1].id);
+
+  // Exactly 50 points should not trigger the flag.
+  await db.run(
+    'UPDATE users SET trust_points = 50, flagged = 0 WHERE id = ?',
+    student.id
+  );
+
+  const atThreshold = await borrower('/api/loans/eligibility');
+  assert.equal(atThreshold.data.blocked, null);
+
+  // Drop the student's Trust Points from 50 to 49.
+  await adjustTrust(
+    student.id,
+    -1,
+    'Test: dropped below Trust Point threshold'
+  );
+
+  // Verify automatic flagging.
+  const flaggedUser = await db.get(
+    'SELECT trust_points, flagged FROM users WHERE id = ?',
+    student.id
+  );
+
+  assert.equal(flaggedUser.trust_points, 49);
+  assert.ok(flaggedUser.flagged);
+
+  // Verify borrowing eligibility is blocked.
+  const eligibility = await borrower('/api/loans/eligibility');
+
+  assert.match(
+    eligibility.data.blocked,
+    /temporarily restricted/i
+  );
+
+  // A flagged student cannot create another borrowing request.
+  const blockedBooking = await borrower('/api/loans', {
+    toolId: tools[2].id,
+    startDate: localDate(1),
+    endDate: localDate(2),
+    handoverTime: `${localDate(1)} 10:00`,
+    handoverLocation: 'Library foyer',
+    message: 'Needed for a lab assignment.',
+  });
+
+  assert.equal(blockedBooking.status, 409);
+  assert.match(blockedBooking.data.error, /temporarily restricted/i);
+
+  // A flagged student cannot pay for an existing unpaid booking.
+  const walletBefore = await getBalance(student.id);
+
+  const blockedPayment = await borrower(
+    `/api/loans/${unpaidLoan.id}/pay`,
+    {}
+  );
+
+  assert.equal(blockedPayment.status, 409);
+  assert.match(blockedPayment.data.error, /temporarily restricted/i);
+  assert.equal(await getBalance(student.id), walletBefore);
+
+  const stillUnpaid = await borrower(`/api/loans/${unpaidLoan.id}`);
+
+  assert.equal(stillUnpaid.data.loan.status, 'awaiting_payment');
+  assert.equal(stillUnpaid.data.loan.cost.escrow, 0);
+
+  // A previously paid booking can still be accepted.
+  const accepted = await lender(`/api/loans/${paidLoan.id}/accept`, {});
+
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+
+  // Administrator reviews and clears the flag.
+  const reviewed = await admin(
+    `/api/admin/users/${student.id}/flag-review`,
+    {
+      action: 'clear',
+      note: 'Reviewed the account and cleared the restriction.',
+    }
+  );
+
+  assert.equal(reviewed.status, 200, JSON.stringify(reviewed.data));
+
+  // Borrowing eligibility is restored.
+  const restoredEligibility = await borrower('/api/loans/eligibility');
+
+  assert.equal(restoredEligibility.data.blocked, null);
+
+  // The student can create a new booking again.
+  const restoredLoan = await makeBooking(tools[2].id);
+
+  assert.ok(restoredLoan.id);
+
+  // Clean up test bookings.
+  await borrower(`/api/loans/${unpaidLoan.id}/cancel`, {
+    reason: 'Test cleanup',
+  });
+
+  await borrower(`/api/loans/${paidLoan.id}/cancel`, {
+    reason: 'Test cleanup',
+  });
+
+  await borrower(`/api/loans/${restoredLoan.id}/cancel`, {
+    reason: 'Test cleanup',
+  });
 });
