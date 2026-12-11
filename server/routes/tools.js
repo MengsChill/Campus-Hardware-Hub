@@ -5,11 +5,12 @@
 const express = require('express');
 const { db } = require('../db');
 const {
-  config, CATEGORIES, CONDITIONS, COMMITTED, sqlList, rm, today,
-  cleanText, cleanMultiline, fail, handle, transaction, imageUrl, ratingSummary,
-  requireAuth, requireStudent, notify, logEvent, saveImage, deleteImage, refundAll,
+  config, CATEGORIES, CONDITIONS, COMMITTED, sqlList, today,
+  cleanText, cleanMultiline, fail, handle, transaction, count, imageUrl, ratingSummary,
+  requireAuth, requireStudent, notify, saveImage, deleteImage,
 } = require('../helpers');
-const { addCredit } = require('../wallet');
+const { closeWithRefund } = require('./loans');
+const reviews = require('./reviews');
 
 const router = express.Router();
 
@@ -68,26 +69,10 @@ const getToolRow = id => db.get(`${TOOL_SELECT} WHERE t.id = ?`, Number(id));
 const toolPhotos = async id => (await db.all('SELECT id, path FROM tool_photos WHERE tool_id = ? ORDER BY position, id', id))
   .map(p => ({ id: p.id, url: imageUrl(p.path) }));
 
-async function toolReviews(toolId, viewer) {
-  return (await db.all(`SELECT r.*, u.full_name AS reviewer_name, u.avatar_path AS reviewer_avatar FROM reviews r
-                     JOIN users u ON u.id = r.reviewer_id
-                     WHERE r.tool_id = ? AND r.target_type = 'tool' AND r.removed = 0 ORDER BY r.id DESC`, toolId))
-    .map(r => serializeReview(r, viewer));
-}
-
-function serializeReview(r, viewer) {
-  const isAdmin = viewer?.role === 'admin';
-  return {
-    id: r.id,
-    rating: r.rating,
-    comment: r.comment_hidden && !isAdmin ? null : r.comment,
-    commentHidden: !!r.comment_hidden,
-    reviewer: { id: r.reviewer_id, name: r.reviewer_name, avatar: imageUrl(r.reviewer_avatar) },
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    edited: r.updated_at !== r.created_at,
-  };
-}
+// Reviews of the item itself. toolName is dropped: on the item's own page it would only repeat the name.
+const toolReviews = async (toolId, viewer) =>
+  (await db.all(`${reviews.REVIEW_SELECT} WHERE r.tool_id = ? AND r.target_type = 'tool' AND r.removed = 0 ORDER BY r.id DESC`, toolId))
+    .map(r => ({ ...reviews.serialize(r, viewer), toolName: null }));
 
 function readMoney(value, max, label, field, errors) {
   const n = Number(value);
@@ -132,16 +117,26 @@ async function applyPhotos(toolId, photos) {
   if (!Array.isArray(photos)) return;
   if (photos.length > config.MAX_PHOTOS) fail(400, `You can upload at most ${config.MAX_PHOTOS} photos.`);
   const existing = await db.all('SELECT id, path FROM tool_photos WHERE tool_id = ?', toolId);
-  const plan = await Promise.all(photos.map(async p => (p && p.data ? { path: await saveImage(p.data, 'tools') } : { id: Number(p?.id) })));
-  const keepIds = new Set(plan.filter(p => p.id).map(p => p.id));
 
+  // Step 1: save every new image. `plan` lists the photos in display order:
+  // { path } for a newly saved image, { id } for an existing photo to keep.
+  const plan = [];
+  for (const p of photos) {
+    if (p && p.data) plan.push({ path: await saveImage(p.data, 'tools') });
+    else plan.push({ id: Number(p?.id) });
+  }
+  const keepIds = plan.filter(p => p.id).map(p => p.id);
+
+  // Step 2: delete the old photos that are no longer in the list.
   for (const photo of existing) {
-    if (!keepIds.has(photo.id)) {
+    if (!keepIds.includes(photo.id)) {
       await db.run('DELETE FROM tool_photos WHERE id = ?', photo.id);
       deleteImage(photo.path);
     }
   }
-  for (const [position, p] of plan.entries()) {
+  // Step 3: insert the new photos and save everyone's position (0 = cover photo).
+  for (let position = 0; position < plan.length; position++) {
+    const p = plan[position];
     if (p.path) await db.run('INSERT INTO tool_photos (tool_id, path, position) VALUES (?, ?, ?)', toolId, p.path, position);
     else if (existing.some(e => e.id === p.id)) await db.run('UPDATE tool_photos SET position = ? WHERE id = ?', position, p.id);
   }
@@ -256,7 +251,7 @@ router.post('/:id/status', requireStudent, handle(async (req, res) => {
   const row = await getOwnedTool(req);
   const status = req.body?.status === 'maintenance' ? 'maintenance' : 'available';
   if (status === 'maintenance') {
-    const busy = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE tool_id = ? AND status IN ('confirmed', 'active', 'return_pending')`, row.id)).n;
+    const busy = await count(`SELECT COUNT(*) AS n FROM loans WHERE tool_id = ? AND status IN ('confirmed', 'active', 'return_pending')`, row.id);
     if (busy) fail(409, 'This item has a confirmed or active booking. Finish or cancel it before marking the item as under maintenance.');
   }
   await db.run(`UPDATE tools SET status = ?, updated_at = now_text() WHERE id = ?`, status, row.id);
@@ -276,7 +271,7 @@ router.delete('/:id', requireAuth, handle(async (req, res) => {
   const asModerator = isAdmin && row.owner_id !== req.user.id;
   if (row.owner_id !== req.user.id && !isAdmin) fail(403, 'You can only remove listings you posted.');
 
-  const committed = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE tool_id = ? AND status IN (${sqlList(COMMITTED)})`, row.id)).n;
+  const committed = await count(`SELECT COUNT(*) AS n FROM loans WHERE tool_id = ? AND status IN (${sqlList(COMMITTED)})`, row.id);
   if (committed) fail(409, 'This item has confirmed, active or disputed bookings. It can be removed once they are finished.');
 
   const note = cleanText(req.body?.reason, 200);
@@ -291,14 +286,11 @@ router.delete('/:id', requireAuth, handle(async (req, res) => {
 
   await transaction(async () => {
     await db.run(`UPDATE tools SET status = 'removed', removed_reason = ?, updated_at = now_text() WHERE id = ?`, reason, row.id);
-    // Open requests are declined and fully refunded.
+    // Open requests are declined and fully refunded (same steps as any other decline).
     const open = await db.all(`SELECT * FROM loans WHERE tool_id = ? AND status IN ('awaiting_payment', 'pending')`, row.id);
     for (const loan of open) {
-      const refund = await refundAll(loan, 'Listing removed');
-      if (refund) await addCredit(loan.borrower_id, refund.amount);
-      await db.run(`UPDATE loans SET status = 'declined', cancel_reason = 'The listing was removed.', updated_at = now_text() WHERE id = ?`, loan.id);
-      await logEvent(loan.id, req.user.id, 'declined', 'Listing removed');
-      await notify(loan.borrower_id, 'Booking declined', `Your booking for ${row.name} was declined because the listing was removed.${refund ? ` ${rm(refund.amount)} has been refunded.` : ''}`, 'my-loans.html');
+      const refundText = await closeWithRefund(loan, 'declined', req.user.id, 'The listing was removed.');
+      await notify(loan.borrower_id, 'Booking declined', `Your booking for ${row.name} was declined because the listing was removed.${refundText}`, 'my-loans.html');
     }
   });
   if (asModerator) await notify(row.owner_id, 'Listing removed by admin', `Your listing "${row.name}" was removed. Reason: ${note}`, 'my-tools.html');

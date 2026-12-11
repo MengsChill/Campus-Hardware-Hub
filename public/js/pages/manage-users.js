@@ -29,7 +29,7 @@ App.ready(async () => {
         <td><span class="badge ${statusBadge}">${esc(u.status)}</span></td>
         <td>${u.role === 'student' ? App.trustBadge(u.trustPoints) : '<span class="muted">—</span>'}</td>
         <td>${u.rating != null ? App.stars(u.rating, { size: 'sm' }) : '<span class="muted">—</span>'}</td>
-        <td>${u.activeLoans}${u.overdue ? ` <span class="badge badge-red">${u.overdue} overdue</span>` : ''}${u.violations ? ` <span class="badge badge-orange">${u.violations} violation${u.violations === 1 ? '' : 's'}</span>` : ''}</td>
+        <td>${u.activeLoans}${u.overdue ? ` <span class="badge badge-red">${u.overdue} overdue</span>` : ''}${u.violations ? ` <span class="badge badge-orange">${App.plural(u.violations, 'violation')}</span>` : ''}</td>
         <td class="date-cell">${App.fmtDate(u.createdAt)}</td>
         <td>${actions}</td>
       </tr>`;

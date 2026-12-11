@@ -109,7 +109,9 @@ const App = (() => {
   }
 
   function trustBadge(points) {
-    const cls = points < 50 ? 'badge-red' : points < 80 ? 'badge-orange' : 'badge-green';
+    let cls = 'badge-green';
+    if (points < 80) cls = 'badge-orange';
+    if (points < 50) cls = 'badge-red';
     return `<span class="badge ${cls}" title="Trust Points">${points} TP</span>`;
   }
 
@@ -455,6 +457,14 @@ const App = (() => {
   });
 
   /* ── Reviews ────────────────────────────────────── */
+  /** The comment line of one review. Admins still see hidden comments, marked as hidden. */
+  function reviewComment(r, isAdmin) {
+    if (r.commentHidden && !isAdmin) return '<p class="review-comment hidden-comment">Comment hidden by an admin</p>';
+    if (!r.comment) return '';
+    if (r.commentHidden) return `<p class="review-comment hidden-comment">${esc(r.comment)} <em>(hidden from others)</em></p>`;
+    return `<p class="review-comment">${esc(r.comment)}</p>`;
+  }
+
   function reviewList(reviews, emptyText = 'No reviews yet.') {
     if (!reviews.length) return `<p class="muted" style="font-size:13px;">${esc(emptyText)}</p>`;
     const isAdmin = currentUser?.role === 'admin';
@@ -467,9 +477,7 @@ const App = (() => {
           <span class="muted">${fmtDate(r.createdAt)}${r.edited ? ' · edited' : ''}</span>
         </div>
         ${r.toolName ? `<div class="muted" style="font-size:11.5px;margin:2px 0 0 36px;">for ${esc(r.toolName)}</div>` : ''}
-        ${r.commentHidden && !isAdmin
-          ? '<p class="review-comment hidden-comment">Comment hidden by an admin</p>'
-          : r.comment ? `<p class="review-comment ${r.commentHidden ? 'hidden-comment' : ''}">${esc(r.comment)}${r.commentHidden ? ' <em>(hidden from others)</em>' : ''}</p>` : ''}
+        ${reviewComment(r, isAdmin)}
         ${isAdmin ? `<div class="btn-row" style="margin:6px 0 0 36px;">
           <button type="button" class="btn-sm" data-review-act="${r.commentHidden ? 'unhide' : 'hide'}"> ${r.commentHidden ? 'Show comment' : 'Hide comment'}</button>
           <button type="button" class="btn-sm danger" data-review-act="remove">Remove review</button>

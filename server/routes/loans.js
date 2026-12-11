@@ -16,9 +16,9 @@ const crypto  = require('node:crypto');
 const express = require('express');
 const { db } = require('../db');
 const {
-  config, CATEGORIES, COMMITTED, OPEN, FINAL, sqlList, rm, sqlTime,
+  config, CATEGORIES, COMMITTED, OPEN, FINAL, sqlList, rm, plural, sqlTime,
   cleanText, cleanMultiline, today, addDays, daysBetween, isDateStr, isDateTimeStr, now,
-  fail, handle, transaction, imageUrl, requireAuth, requireStudent, requireAdmin, isUserOnline, canRateInChat,
+  fail, handle, transaction, count, imageUrl, requireAuth, requireStudent, requireAdmin, isUserOnline, canRateInChat,
   notify, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll, saveImage,
 } = require('../helpers');
 const { addCredit, takeCredit } = require('../wallet');
@@ -44,14 +44,14 @@ const loanRef = id => 'BK-' + String(id).padStart(5, '0');
 const localDate = sqlDateTime => new Date(sqlDateTime.replace(' ', 'T') + 'Z').toLocaleDateString('en-CA');
 const isOverdue = row => row.status === 'active' && row.end_date < today();
 const getLoanRow = id => db.get(`${LOAN_SELECT} WHERE l.id = ?`, Number(id));
-const unreadMessages = async (loanId, userId) =>
-  (await db.get('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id != ? AND read_at IS NULL', loanId, userId)).n;
 
 function serializeLoan(row, viewer) {
   const isBorrower = viewer.id === row.borrower_id;
   const isOwner    = viewer.id === row.owner_id;
   const isAdmin    = viewer.role === 'admin';
-  const myRole     = isBorrower ? 'borrower' : isOwner ? 'lender' : 'admin';
+  let myRole = 'admin';
+  if (isBorrower)   myRole = 'borrower';
+  else if (isOwner) myRole = 'lender';
   // Contact details only once the booking is confirmed.
   const showContact = isAdmin || [...COMMITTED, 'completed'].includes(row.status);
   const party = prefix => ({
@@ -137,16 +137,16 @@ const serializeOne = async (row, viewer) => (await serializeLoans([row], viewer)
 
 /* ── Rules ────────────────────────────────────────── */
 async function borrowerBlockReason(borrowerId) {
-  const overdue = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status = 'active' AND end_date < ?`, borrowerId, today())).n;
+  const overdue = await count(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status = 'active' AND end_date < ?`, borrowerId, today());
   if (overdue) return 'You have an overdue item. Return it before booking anything else.';
-  const committed = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status IN (${sqlList(COMMITTED)})`, borrowerId)).n;
+  const committed = await count(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status IN (${sqlList(COMMITTED)})`, borrowerId);
   if (committed >= config.MAX_ACTIVE_BOOKINGS) return `You already have ${config.MAX_ACTIVE_BOOKINGS} confirmed or active bookings, which is the limit.`;
   return null;
 }
 
 /** A committed booking on this tool whose dates overlap [start, end). */
 async function findConflict(toolId, start, end, exceptId = 0) {
-  return await db.get(`SELECT id, start_date, end_date FROM loans WHERE tool_id = ? AND id != ? AND status IN (${sqlList(COMMITTED)})
+  return db.get(`SELECT id, start_date, end_date FROM loans WHERE tool_id = ? AND id != ? AND status IN (${sqlList(COMMITTED)})
                      AND start_date < ? AND end_date > ?`, toolId, exceptId, end, start);
 }
 
@@ -172,7 +172,9 @@ async function setLoan(loanId, fields, fromStatus = null) {
 async function loadForAction(req, roles, statuses) {
   const row = await getLoanRow(req.params.id);
   if (!row) fail(404, 'Booking not found.');
-  const role = req.user.id === row.borrower_id ? 'borrower' : req.user.id === row.owner_id ? 'lender' : null;
+  let role = null;
+  if (req.user.id === row.borrower_id)   role = 'borrower';
+  else if (req.user.id === row.owner_id) role = 'lender';
   if (!role || !roles.includes(role)) fail(403, 'You are not allowed to do this for this booking.');
   if (!statuses.includes(row.status)) fail(409, 'This booking has already moved on. Refresh the page to see its current status.');
   return { row, role };
@@ -193,16 +195,23 @@ function readHandover(body, startDate, errors) {
   return { time, location };
 }
 
-/** Full refund + final status, used by cancel / decline / void. */
-async function closeWithRefund(row, status, actorId, reason, notifyText) {
+/**
+ * Close a booking with a full refund. Used by cancel, decline and void.
+ * Returns a sentence about the refund (or '' if nothing was paid),
+ * which the caller adds to the end of its notification.
+ */
+async function closeWithRefund(row, status, actorId, reason) {
   await setLoan(row.id, { status, cancelled_by: actorId, cancel_reason: reason, pin: null }, row.status);
   const refund = await refundAll(row, reason);
   if (refund) await addCredit(row.borrower_id, refund.amount);
   await db.run("UPDATE handover_proposals SET status = 'declined' WHERE loan_id = ? AND status = 'open'", row.id);
-  await logEvent(row.id, actorId, status, refund ? `${reason} · ${rm(refund.amount)} refunded` : reason);
-  const refundText = refund ? ` ${rm(refund.amount)} has been refunded to the borrower.` : '';
-  await notifyText(refundText);
-  return refund;
+
+  if (!refund) {
+    await logEvent(row.id, actorId, status, reason);
+    return '';
+  }
+  await logEvent(row.id, actorId, status, `${reason} · ${rm(refund.amount)} refunded`);
+  return ` ${rm(refund.amount)} has been refunded to the borrower.`;
 }
 
 /** Finish a returned booking: settle the deposit and apply Trust Point rules. */
@@ -309,7 +318,7 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   if (row.status === 'completed') {
     loan.myReviews = await db.all(`SELECT id, target_type AS "targetType", rating, comment, created_at AS "createdAt" FROM reviews
                                  WHERE loan_id = ? AND reviewer_id = ? AND removed = 0`, row.id, req.user.id);
-    loan.reviewWindowEnds = addDays(localDate(row.completed_at), config.REVIEW_EDIT_DAYS);
+    loan.reviewEditDays = config.REVIEW_EDIT_DAYS;
   }
   res.json({ loan });
 }));
@@ -329,7 +338,7 @@ router.post('/', requireStudent, handle(async (req, res) => {
 
   const blocked = await borrowerBlockReason(req.user.id);
   if (blocked) fail(409, blocked);
-  const open = (await db.get(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status IN ('awaiting_payment', 'pending')`, req.user.id)).n;
+  const open = await count(`SELECT COUNT(*) AS n FROM loans WHERE borrower_id = ? AND status IN ('awaiting_payment', 'pending')`, req.user.id);
   if (open >= config.MAX_PENDING_REQUESTS) fail(409, `You can have at most ${config.MAX_PENDING_REQUESTS} unconfirmed bookings at a time.`);
   if (await db.get(`SELECT 1 FROM loans WHERE tool_id = ? AND borrower_id = ? AND status IN ('awaiting_payment', 'pending')`, toolId, req.user.id)) {
     fail(409, 'You already have an unconfirmed booking for this item. Check My Bookings.');
@@ -344,7 +353,7 @@ router.post('/', requireStudent, handle(async (req, res) => {
   else if (isDateStr(startDate)) {
     const days = daysBetween(startDate, endDate);
     if (days < 1) errors.endDate = 'Return date must be after the pick-up date.';
-    else if (days > maxDays) errors.endDate = `The lender allows at most ${maxDays} day${maxDays === 1 ? '' : 's'} for this item.`;
+    else if (days > maxDays) errors.endDate = `The lender allows at most ${plural(maxDays, 'day')} for this item.`;
   }
   if (message.length < 5) errors.message = 'Tell the lender briefly what you need it for.';
   const handover = isDateStr(startDate) ? readHandover(body, startDate, errors) : null;
@@ -410,8 +419,8 @@ router.post('/:id/accept', requireStudent, handle(async (req, res) => {
     const overlapping = await db.all(`SELECT * FROM loans WHERE tool_id = ? AND id != ? AND status IN ('awaiting_payment', 'pending')
                                     AND start_date < ? AND end_date > ?`, row.tool_id, row.id, row.end_date, row.start_date);
     for (const other of overlapping) {
-      await closeWithRefund(other, 'declined', row.owner_id, 'Dates taken by another confirmed booking', refundText =>
-        notify(other.borrower_id, 'Booking declined', `Your booking for ${row.tool_name} was declined because those dates were confirmed for someone else.${refundText}`, 'my-loans.html'));
+      const refundText = await closeWithRefund(other, 'declined', row.owner_id, 'Dates taken by another confirmed booking');
+      await notify(other.borrower_id, 'Booking declined', `Your booking for ${row.tool_name} was declined because those dates were confirmed for someone else.${refundText}`, 'my-loans.html');
     }
   });
   const when = `${row.handover_time} at ${row.handover_location}`;
@@ -446,24 +455,30 @@ router.post('/:id/decline', requireStudent, handle(async (req, res) => {
   const { row, role } = await loadForAction(req, ['borrower', 'lender'], ['pending']);
   if (role === 'borrower' && row.awaiting !== 'borrower') fail(409, 'You can cancel this booking instead.');
   const note = cleanText(req.body?.note, 300);
-  const reason = role === 'lender' ? `Declined by lender${note ? ': ' + note : ''}` : `Borrower declined the counter-offer${note ? ': ' + note : ''}`;
-  await transaction(() => closeWithRefund(row, 'declined', req.user.id, reason, async refundText => {
-    const target = role === 'lender' ? row.borrower_id : row.owner_id;
-    await notify(target, 'Booking declined', `${req.user.full_name} declined the booking for ${row.tool_name}.${note ? ' Note: ' + note : ''}${refundText}`, role === 'lender' ? 'my-loans.html' : 'requests.html');
-  }));
+  let reason = role === 'lender' ? 'Declined by lender' : 'Borrower declined the counter-offer';
+  if (note) reason += ': ' + note;
+
+  const refundText = await transaction(() => closeWithRefund(row, 'declined', req.user.id, reason));
+  // Tell the other person. The lender declining → tell the borrower, and the other way round.
+  const target = role === 'lender' ? row.borrower_id : row.owner_id;
+  const link = role === 'lender' ? 'my-loans.html' : 'requests.html';
+  await notify(target, 'Booking declined', `${req.user.full_name} declined the booking for ${row.tool_name}.${note ? ' Note: ' + note : ''}${refundText}`, link);
   await respond(res, req, row.id, 'Booking declined. Any payment has been fully refunded.');
 }));
 
 router.post('/:id/cancel', requireStudent, handle(async (req, res) => {
   const { row, role } = await loadForAction(req, ['borrower', 'lender'], ['awaiting_payment', 'pending', 'confirmed']);
   const note = cleanText(req.body?.reason, 300);
-  const reason = `Cancelled by ${role}${note ? ': ' + note : ''}`;
-  await transaction(() => closeWithRefund(row, 'cancelled', req.user.id, reason, async refundText => {
+  let reason = `Cancelled by ${role}`;
+  if (note) reason += ': ' + note;
+
+  const refundText = await transaction(() => closeWithRefund(row, 'cancelled', req.user.id, reason));
+  // An unpaid booking was never shown to the lender, so there is nobody to tell.
+  if (row.status !== 'awaiting_payment') {
     const target = role === 'lender' ? row.borrower_id : row.owner_id;
-    if (row.status !== 'awaiting_payment') {
-      await notify(target, 'Booking cancelled', `${req.user.full_name} cancelled the booking for ${row.tool_name}.${note ? ' Reason: ' + note : ''}${refundText}`, role === 'lender' ? 'my-loans.html' : 'requests.html');
-    }
-  }));
+    const link = role === 'lender' ? 'my-loans.html' : 'requests.html';
+    await notify(target, 'Booking cancelled', `${req.user.full_name} cancelled the booking for ${row.tool_name}.${note ? ' Reason: ' + note : ''}${refundText}`, link);
+  }
   await respond(res, req, row.id, row.paid_at ? 'Booking cancelled. The payment has been fully refunded.' : 'Booking cancelled.');
 }));
 
@@ -472,7 +487,7 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['lender'], ['confirmed']);
   if (row.pin_locked_until > now()) {
     const minutes = Math.ceil((row.pin_locked_until - now()) / 60000);
-    fail(423, `Too many wrong PINs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    fail(423, `Too many wrong PINs. Try again in ${plural(minutes, 'minute')}.`);
   }
   if (today() < addDays(row.start_date, -1)) fail(409, 'The handover is not due yet. You can verify the PIN from the day before the pick-up date.');
   if (today() >= row.end_date) fail(409, 'The rental period has already ended. Cancel this booking so the borrower is refunded.');
@@ -488,7 +503,8 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
       fail(423, `Wrong PIN. PIN entry is locked for ${config.PIN_LOCK_MINUTES} minutes.`);
     }
     await setLoan(row.id, { pin_attempts: attempts });
-    fail(400, `Wrong PIN. ${config.PIN_MAX_ATTEMPTS - attempts} attempt${config.PIN_MAX_ATTEMPTS - attempts === 1 ? '' : 's'} left.`, { pin: 'Wrong PIN.' });
+    const left = config.PIN_MAX_ATTEMPTS - attempts;
+    fail(400, `Wrong PIN. ${plural(left, 'attempt')} left.`, { pin: 'Wrong PIN.' });
   }
 
   await transaction(async () => {
@@ -533,9 +549,10 @@ router.post('/:id/void', requireAdmin, handle(async (req, res) => {
   if (!['confirmed', 'pending'].includes(row.status)) fail(409, 'Only bookings that have not been handed over can be voided.');
   const reason = cleanText(req.body?.reason, 300);
   if (reason.length < 5) fail(400, 'Give a reason for voiding this handover.', { reason: 'Enter a reason.' });
-  await transaction(() => closeWithRefund(row, 'voided', req.user.id, `Voided by admin: ${reason}`, async refundText => {
-    for (const id of [row.borrower_id, row.owner_id]) await notify(id, 'Handover voided', `The handover for ${row.tool_name} was voided by an admin. Reason: ${reason}.${refundText}`, 'history.html');
-  }));
+  const refundText = await transaction(() => closeWithRefund(row, 'voided', req.user.id, `Voided by admin: ${reason}`));
+  const text = `The handover for ${row.tool_name} was voided by an admin. Reason: ${reason}.${refundText}`;
+  await notify(row.borrower_id, 'Handover voided', text, 'history.html');
+  await notify(row.owner_id, 'Handover voided', text, 'history.html');
   res.json({ message: 'Handover voided and the borrower fully refunded. The record stays in the transaction history.' });
 }));
 
@@ -592,7 +609,8 @@ router.post('/:id/messages/read', requireStudent, handle(async (req, res) => {
   // Only acknowledge the other person's messages, up to the one shown on screen.
   await db.run(`UPDATE messages SET read_at = now_text()
                WHERE loan_id = ? AND id <= ? AND sender_id != ? AND read_at IS NULL`, loan.id, throughId, req.user.id);
-  res.json({ throughId, unread: await unreadMessages(loan.id, req.user.id) });
+  const unread = await count('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id != ? AND read_at IS NULL', loan.id, req.user.id);
+  res.json({ throughId, unread });
 }));
 
 router.post('/:id/messages', requireStudent, handle(async (req, res) => {
@@ -603,7 +621,7 @@ router.post('/:id/messages', requireStudent, handle(async (req, res) => {
   const id = await db.insert('INSERT INTO messages (loan_id, sender_id, body) VALUES (?, ?, ?)', row.id, req.user.id, body);
   // Notify at most once per conversation until the other person opens it.
   const other = req.user.id === row.borrower_id ? row.owner_id : row.borrower_id;
-  const unreadBefore = (await db.get('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id = ? AND read_at IS NULL AND id != ?', row.id, req.user.id, id)).n;
+  const unreadBefore = await count('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id = ? AND read_at IS NULL AND id != ?', row.id, req.user.id, id);
   if (!unreadBefore) {
     await notify(other, 'New message', `${req.user.full_name}: ${body.slice(0, 80)}${body.length > 80 ? '…' : ''}`,
       `chat.html?person=${req.user.id}&booking=${row.id}`);
@@ -635,9 +653,11 @@ async function runJobs() {
 
   // Confirmed meetups that never happened are voided and refunded.
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'confirmed' AND l.start_date < ?`, addDays(today(), -config.AUTO_VOID_AFTER_DAYS))) {
-    await skipIfMovedOn(() => transaction(() => closeWithRefund(row, 'voided', null, 'Handover did not take place', async refundText => {
-      for (const id of [row.borrower_id, row.owner_id]) await notify(id, 'Handover voided automatically', `No handover was recorded for ${row.tool_name} by ${addDays(row.start_date, config.AUTO_VOID_AFTER_DAYS)}.${refundText}`, 'history.html');
-    })));
+    const refundText = await skipIfMovedOn(() => transaction(() => closeWithRefund(row, 'voided', null, 'Handover did not take place')));
+    if (refundText === null) continue;   // someone changed this booking at the same moment
+    const text = `No handover was recorded for ${row.tool_name} by ${addDays(row.start_date, config.AUTO_VOID_AFTER_DAYS)}.${refundText}`;
+    await notify(row.borrower_id, 'Handover voided automatically', text, 'history.html');
+    await notify(row.owner_id, 'Handover voided automatically', text, 'history.html');
   }
 
   // Returns the lender never inspected are completed (deposit back to borrower).
@@ -664,4 +684,4 @@ async function runJobs() {
   }
 }
 
-module.exports = { router, serializeLoans, LOAN_SELECT, getLoanRow, completeLoan, runJobs, borrowerBlockReason, loanRef, setLoan };
+module.exports = { router, serializeLoans, LOAN_SELECT, getLoanRow, closeWithRefund, completeLoan, runJobs, borrowerBlockReason, loanRef, setLoan };

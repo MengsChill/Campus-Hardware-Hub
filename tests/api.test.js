@@ -445,3 +445,67 @@ test('contact admin from the sign-in page: no account needed, linked when the em
   for (let i = 0; i < 5; i++) await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' });
   assert.equal((await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' })).status, 429);
 });
+
+/** A paid booking by `who` for `toolId`, starting tomorrow. */
+async function paidBooking(who, toolId, days = 2) {
+  const created = await who('/api/loans', {
+    toolId, startDate: localDate(1), endDate: localDate(1 + days),
+    handoverTime: `${localDate(1)} 10:00`, handoverLocation: 'Library foyer', message: 'Needed for a lab assignment.',
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal((await who(`/api/loans/${created.data.loan.id}/pay`, {})).status, 200);
+  return created.data.loan;
+}
+
+test('a nonsense id or limit in the URL gives a normal answer, not a server error', async () => {
+  assert.equal((await borrower('/api/loans/abc')).status, 404);
+  assert.equal((await borrower('/api/tools/abc')).status, 404);
+  assert.equal((await borrower('/api/users/abc')).status, 404);
+  assert.equal((await borrower('/api/me/notifications?limit=-5')).status, 200);
+});
+
+test('removing a listing declines its paid bookings and refunds the borrower', async () => {
+  const daniel = await signIn('daniel@student.tarc.edu.my', 'Probe#Scope26');
+  const { data: { tools } } = await lender('/api/tools?scope=mine');
+  const item = tools.find(t => t.name === 'Raspberry Pi 4');
+  const before = (await daniel('/api/wallet')).data.balance;
+  const loan = await paidBooking(daniel, item.id);
+  assert.ok((await daniel('/api/wallet')).data.balance < before, 'payment taken');
+
+  assert.equal((await lender(`/api/tools/${item.id}`, { reasonCode: 'broken' }, 'DELETE')).status, 200);
+  const { data: { loan: l } } = await daniel(`/api/loans/${loan.id}`);
+  assert.equal(l.status, 'declined');
+  assert.equal(l.cost.escrow, 0);
+  assert.equal((await daniel('/api/wallet')).data.balance, before, 'full refund to the wallet');
+});
+
+test('dispute: the admin deducts from the deposit, refunds the rest and applies the penalty', async () => {
+  const daniel = await signIn('daniel@student.tarc.edu.my', 'Probe#Scope26');
+  const { data: { tools } } = await lender('/api/tools?scope=mine');
+  const item = tools.find(t => t.name === 'ESP32 Dev Board');
+  const loan = await paidBooking(daniel, item.id);
+  assert.equal((await lender(`/api/loans/${loan.id}/accept`, {})).status, 200);
+  const { data: { loan: { pin } } } = await daniel(`/api/loans/${loan.id}`);
+  assert.equal((await lender(`/api/loans/${loan.id}/verify-pin`, { pin })).status, 200);
+  assert.equal((await daniel(`/api/loans/${loan.id}/return`, { photo: PHOTO })).status, 200);
+
+  const filed = await lender('/api/disputes', {
+    loanId: loan.id, type: 'damage', claimAmount: 20, evidence: [PHOTO],
+    description: 'The screen was cracked when the board came back.',
+  });
+  assert.equal(filed.status, 201, JSON.stringify(filed.data));
+
+  const walletBefore = (await daniel('/api/wallet')).data.balance;
+  const trustBefore = (await daniel('/api/auth/me')).data.user.trustPoints;
+  const tooMuch = await admin(`/api/disputes/${filed.data.id}/resolve`, { deduction: 999, note: 'Photos show damage.' });
+  assert.equal(tooMuch.status, 400, 'cannot deduct more than the held deposit');
+  const resolved = await admin(`/api/disputes/${filed.data.id}/resolve`, { deduction: 20, violation: true, note: 'Photos show damage.' });
+  assert.equal(resolved.status, 200, JSON.stringify(resolved.data));
+  assert.equal((await admin(`/api/disputes/${filed.data.id}/dismiss`, { note: 'Second try.' })).status, 409, 'decided only once');
+
+  const { data: { loan: l } } = await daniel(`/api/loans/${loan.id}`);
+  assert.equal(l.status, 'completed');
+  assert.equal(l.cost.escrow, 0);
+  assert.equal((await daniel('/api/wallet')).data.balance, walletBefore + item.deposit - 2000, 'deposit minus RM 20 refunded');
+  assert.equal((await daniel('/api/auth/me')).data.user.trustPoints, trustBefore - 20, 'damage penalty applied');
+});

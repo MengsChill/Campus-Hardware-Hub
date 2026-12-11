@@ -10,7 +10,7 @@ const { db, BCRYPT_ROUNDS } = require('../db');
 const PasswordRules = require('../../public/js/password-rules.js');
 const FieldRules    = require('../../public/js/field-rules.js');
 const {
-  config, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser,
+  config, SESSION_COOKIE, sha256, now, normalizeEmail, handle, publicUser, plural,
   createSession, getSessionUser, notify, notifyAdmins,
 } = require('../helpers');
 
@@ -49,7 +49,7 @@ async function recordFailedLogin(email) {
 
 function lockoutMessage(lockedUntil) {
   const minutes = Math.max(1, Math.ceil((lockedUntil - now()) / 60000));
-  return `Too many failed attempts. This account is locked for ${minutes} more minute${minutes === 1 ? '' : 's'}.`;
+  return `Too many failed attempts. This account is locked for ${plural(minutes, 'more minute')}.`;
 }
 
 /* ── Admin secret-code attempts (rate limited per IP) ── */
@@ -90,14 +90,14 @@ router.post('/register', handle(async (req, res) => {
     const lockedUntil = await adminCodeLocked(key);
     if (lockedUntil) {
       const minutes = Math.ceil((lockedUntil - now()) / 60000);
-      return res.status(429).json({ error: `Too many wrong admin codes. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`, fields: { secretCode: 'Temporarily locked.' } });
+      return res.status(429).json({ error: `Too many wrong admin codes. Try again in ${plural(minutes, 'minute')}.`, fields: { secretCode: 'Temporarily locked.' } });
     }
     if (!secretCodeMatches(body.secretCode)) {
       const result = await recordAdminCodeFailure(key);
       if (result.lockedUntil) await notifyAdmins('Admin sign-up blocked', `Repeated wrong admin codes from ${req.ip}. Registration locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`);
       const msg = result.lockedUntil
         ? `Too many wrong admin codes. Admin registration is locked for ${config.ADMIN_CODE_LOCK_MINUTES} minutes.`
-        : `Invalid admin code. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left.`;
+        : `Invalid admin code. ${plural(result.remaining, 'attempt')} left.`;
       return res.status(result.lockedUntil ? 429 : 403).json({ error: msg, fields: { secretCode: msg } });
     }
   }
@@ -154,7 +154,7 @@ router.post('/login', handle(async (req, res) => {
       return res.status(423).json({ error: lockoutMessage(result.lockedUntil), locked: true });
     }
     return res.status(401).json({
-      error: `Incorrect email or password. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left before the account is locked.`,
+      error: `Incorrect email or password. ${plural(result.remaining, 'attempt')} left before the account is locked.`,
       remaining: result.remaining,
     });
   }
@@ -212,7 +212,7 @@ router.post('/reset', handle(async (req, res) => {
     const result = await recordFailedLogin(email);
     if (result.lockedUntil) return res.status(423).json({ error: lockoutMessage(result.lockedUntil), locked: true });
     return res.status(400).json({
-      error: `These details do not match an active account. ${result.remaining} attempt${result.remaining === 1 ? '' : 's'} left before it is locked.`,
+      error: `These details do not match an active account. ${plural(result.remaining, 'attempt')} left before it is locked.`,
     });
   }
 

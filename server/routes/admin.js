@@ -7,7 +7,7 @@
 
 const express = require('express');
 const { db } = require('../db');
-const { config, CATEGORIES, COMMITTED, sqlList, today, cleanText, fail, handle, publicUser, requireAdmin, notify } = require('../helpers');
+const { config, CATEGORIES, COMMITTED, sqlList, today, cleanText, fail, handle, count, publicUser, requireAdmin, notify } = require('../helpers');
 const { serializeLoans, LOAN_SELECT } = require('./loans');
 
 const router = express.Router();
@@ -84,8 +84,7 @@ router.post('/users/:id/status', handle(async (req, res) => {
 /* ── Reports ──────────────────────────────────────── */
 router.get('/reports', handle(async (req, res) => {
   const all = (sql, ...params) => db.all(sql, ...params);
-  const count = async (sql, ...params) => (await db.get(sql, ...params)).n;
-  const sum = async type => await count('SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE type = ?', type);
+  const sum = type => count('SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE type = ?', type);
 
   const months = [];
   const d = new Date();

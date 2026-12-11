@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { db } = require('./db');
 const config = require('./config');
 const storage = require('./storage');
+const { PROGRAMMES } = require('../public/js/field-rules.js');
 
 const IS_PROD        = process.env.NODE_ENV === 'production';
 const SESSION_COOKIE = 'chh_session';
@@ -22,12 +23,6 @@ const CATEGORIES = {
   others:     'Others',
 };
 const CONDITIONS = { new: 'Like new', good: 'Good', fair: 'Fair', worn: 'Worn' };
-const PROGRAMMES = {
-  civil: 'Civil Engineering', electrical: 'Electrical Engineering', mechanical: 'Mechanical Engineering',
-  computer: 'Computer Engineering', electronic: 'Electronics Engineering', cs: 'Computer Science',
-  it: 'Information Technology', se: 'Software Engineering', ds: 'Data Science', cyber: 'Cybersecurity',
-  id: 'Industrial Design', arch: 'Architecture', others: 'Others',
-};
 
 // Booking status groups
 const COMMITTED = ['confirmed', 'active', 'return_pending', 'disputed'];          // dates are blocked for others
@@ -43,6 +38,8 @@ const cleanText = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' '
 const cleanMultiline = (value, max) => String(value ?? '').trim().replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, max);
 const ref = prefix => `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 const rm = sen => `RM ${(sen / 100).toFixed(2)}`;
+/** plural(1, 'day') → '1 day', plural(3, 'day') → '3 days'. */
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** A moment (default: now) in the database's UTC text format 'YYYY-MM-DD HH:MM:SS'. */
 const sqlTime = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 const imageUrl = relPath => (relPath ? '/uploads/' + relPath : null);
@@ -62,11 +59,16 @@ const isDateTimeStr = value => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(value) 
 class HttpError extends Error {
   constructor(status, message, fields) { super(message); this.status = status; this.fields = fields; }
 }
+/** Stop the request with an error message, e.g. fail(404, 'Booking not found.'). */
 const fail = (status, message, fields) => { throw new HttpError(status, message, fields); };
+/** Wrap an async route so any error (including fail()) goes to the error handler in server.js. */
 const handle = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 /** Run several statements atomically (fn is async; its queries join the transaction). */
 const transaction = fn => db.transaction(fn);
+
+/** Run a `SELECT COUNT(*) AS n …` (or any query returning a column named n) and return n. */
+const count = async (sql, ...params) => (await db.get(sql, ...params)).n;
 
 async function ratingSummary(where, param) {
   const row = await db.get(`SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE ${where} AND removed = 0`, param);
@@ -121,13 +123,17 @@ async function createSession(res, userId, remember) {
   });
 }
 
+/** The signed-in user for this request (or null). Looked up once, then remembered on req. */
 async function getSessionUser(req) {
   if (req._user !== undefined) return req._user;
   const token = req.cookies[SESSION_COOKIE];
-  req._user = token
-    ? await db.get(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-                  WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`, sha256(token), now()) || null
-    : null;
+  req._user = null;
+  if (token) {
+    // Only the token's hash is stored, so a leaked database cannot be used to sign in.
+    const user = await db.get(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+                               WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`, sha256(token), now());
+    if (user) req._user = user;
+  }
   return req._user;
 }
 
@@ -163,10 +169,11 @@ async function logEvent(loanId, actorId, action, note = null) {
 /** Change a user's Trust Points, record why, and flag the account if it drops too low. */
 async function adjustTrust(userId, delta, reason, refType = null, refId = null) {
   if (!delta) return;
-  const user = await db.get('SELECT trust_points, flagged, full_name, role FROM users WHERE id = ?', userId);
-  if (!user || user.role !== 'student') return;
-  const balance = user.trust_points + delta;
-  await db.run('UPDATE users SET trust_points = ? WHERE id = ?', balance, userId);
+  // Add in one statement (not read-then-write), so two changes at the same moment both count.
+  const user = await db.get(`UPDATE users SET trust_points = trust_points + ? WHERE id = ? AND role = 'student'
+                             RETURNING trust_points, flagged, full_name`, delta, userId);
+  if (!user) return;
+  const balance = user.trust_points;
   await db.run('INSERT INTO trust_events (user_id, delta, balance, reason, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?)', userId, delta, balance, reason, refType, refId);
   await notify(userId, delta > 0 ? `+${delta} Trust Points` : `${delta} Trust Points`, `${reason}. Your balance is now ${balance}.`, 'profile.html');
 
@@ -224,8 +231,8 @@ const deleteImage = relPath => storage.remove(relPath);
 module.exports = {
   config, IS_PROD, SESSION_COOKIE, CATEGORIES, CONDITIONS,
   COMMITTED, OPEN, FINAL, sqlList,
-  sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, sqlTime, today, addDays, daysBetween, isDateStr, isDateTimeStr,
-  HttpError, fail, handle, transaction, ratingSummary, publicUser, canRateInChat,
+  sha256, now, normalizeEmail, cleanText, cleanMultiline, ref, rm, plural, sqlTime, today, addDays, daysBetween, isDateStr, isDateTimeStr,
+  HttpError, fail, handle, transaction, count, ratingSummary, publicUser, canRateInChat,
   createSession, getSessionUser, requireAuth, requireAdmin, requireStudent, isUserOnline,
   notify, notifyAdmins, logEvent, adjustTrust, addTransaction, escrowBalance, refundAll,
   saveImage, deleteImage, imageUrl,
