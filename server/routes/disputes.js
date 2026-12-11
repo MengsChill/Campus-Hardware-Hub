@@ -6,8 +6,8 @@
 const express = require('express');
 const { db } = require('../db');
 const {
-  config, rm, today, cleanText, cleanMultiline, fail, handle, transaction, imageUrl,
-  requireAuth, requireStudent, requireAdmin, notify, notifyAdmins, logEvent, adjustTrust, escrowBalance, saveImage,
+  config, rm, plural, today, cleanText, cleanMultiline, fail, handle, transaction, imageUrl,
+  requireAuth, requireStudent, requireAdmin, notify, notifyAdmins, logEvent, adjustTrust, saveImage,
 } = require('../helpers');
 const { getLoanRow, completeLoan, setLoan, loanRef } = require('./loans');
 
@@ -32,6 +32,13 @@ const DISPUTE_SELECT = `
   JOIN users f ON f.id = d.filed_by
   LEFT JOIN users a ON a.id = d.decided_by`;
 
+/** Which side of the booking a user is on: 'lender', 'borrower' or 'admin'. */
+function sideOf(row, userId) {
+  if (userId === row.owner_id) return 'lender';
+  if (userId === row.borrower_id) return 'borrower';
+  return 'admin';
+}
+
 function serialize(row, viewer) {
   const isParty = [row.borrower_id, row.owner_id].includes(viewer.id);
   return {
@@ -53,7 +60,7 @@ function serialize(row, viewer) {
     } : null,
     heldDeposit: row.held,
     createdAt: row.created_at,
-    viewerRole: viewer.role === 'admin' ? 'admin' : viewer.id === row.owner_id ? 'lender' : 'borrower',
+    viewerRole: viewer.role === 'admin' ? 'admin' : sideOf(row, viewer.id),
     canAddStatement: isParty && row.status === 'open',
   };
 }
@@ -68,8 +75,8 @@ async function saveEvidence(disputeId, userId, images) {
   return paths.length;
 }
 
-const event = async (disputeId, actorId, action, note = null) =>
-  await db.run('INSERT INTO dispute_events (dispute_id, actor_id, action, note) VALUES (?, ?, ?, ?)', disputeId, actorId, action, note);
+const event = (disputeId, actorId, action, note = null) =>
+  db.run('INSERT INTO dispute_events (dispute_id, actor_id, action, note) VALUES (?, ?, ?, ?)', disputeId, actorId, action, note);
 
 /* ── Read ─────────────────────────────────────────── */
 router.get('/', requireAuth, handle(async (req, res) => {
@@ -91,7 +98,7 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
                                  WHERE e.dispute_id = ? ORDER BY e.id`, row.id)).map(e => ({ ...e, url: imageUrl(e.path), path: undefined }));
   dispute.statements = (await db.all(`SELECT s.body, s.created_at AS "createdAt", u.full_name AS "by", s.user_id AS "userId" FROM dispute_statements s
                                    JOIN users u ON u.id = s.user_id WHERE s.dispute_id = ? ORDER BY s.id`, row.id))
-    .map(s => ({ ...s, side: s.userId === row.owner_id ? 'Lender' : s.userId === row.borrower_id ? 'Borrower' : 'Admin' }));
+    .map(s => ({ ...s, side: { lender: 'Lender', borrower: 'Borrower', admin: 'Admin' }[sideOf(row, s.userId)] }));
   dispute.history = await db.all(`SELECT e.action, e.note, e.created_at AS "createdAt", u.full_name AS actor FROM dispute_events e
                                 LEFT JOIN users u ON u.id = e.actor_id WHERE e.dispute_id = ? ORDER BY e.id`, row.id);
   dispute.penaltyRules = config.TRUST_PENALTY;
@@ -104,7 +111,10 @@ router.post('/', requireStudent, handle(async (req, res) => {
   if (!loan || loan.owner_id !== req.user.id) fail(404, 'Booking not found.');
   const type = String(req.body?.type || '');
   const overdue = loan.status === 'active' && loan.end_date < today();
-  const allowed = loan.status === 'return_pending' ? ['damage', 'lost'] : overdue ? ['not_returned', 'lost'] : [];
+  // Which claim types make sense depends on where the booking is.
+  let allowed = [];
+  if (loan.status === 'return_pending') allowed = ['damage', 'lost'];
+  else if (overdue)                     allowed = ['not_returned', 'lost'];
   if (!allowed.length) fail(409, 'You can file a claim after the item is returned, or when it is overdue.');
   if (!allowed.includes(type)) fail(400, 'Choose a valid claim type.', { type: 'Choose a valid claim type.' });
   if (await db.get("SELECT 1 FROM disputes WHERE loan_id = ? AND status = 'open'", loan.id)) fail(409, 'There is already an open dispute for this booking.');
@@ -142,7 +152,7 @@ router.post('/:id/statements', requireStudent, handle(async (req, res) => {
   await transaction(async () => {
     if (body) await db.run('INSERT INTO dispute_statements (dispute_id, user_id, body) VALUES (?, ?, ?)', row.id, req.user.id, body);
     const n = await saveEvidence(row.id, req.user.id, evidence);
-    await event(row.id, req.user.id, 'statement', n ? `${n} photo${n === 1 ? '' : 's'} attached` : null);
+    await event(row.id, req.user.id, 'statement', n ? `${plural(n, 'photo')} attached` : null);
   });
   const other = req.user.id === row.owner_id ? row.borrower_id : row.owner_id;
   await notify(other, 'New statement in dispute', `${req.user.full_name} added a statement to the dispute about ${row.tool_name}.`, 'disputes.html');
@@ -150,21 +160,28 @@ router.post('/:id/statements', requireStudent, handle(async (req, res) => {
 }));
 
 /* ── Admin decisions ──────────────────────────────── */
-async function readDeduction(body, row) {
-  const held = await escrowBalance(row.loan_id);
-  const deduction = Math.round(Number(body?.deduction) * 100);
-  if (!Number.isFinite(deduction) || deduction < 0 || deduction > held) {
-    fail(400, `Deduction must be between RM 0 and the held deposit (${rm(held)}).`, { deduction: `Max ${rm(held)}.` });
-  }
-  return deduction;
-}
-
-async function decide(req, status, { deduction = 0, violation = false }) {
+/**
+ * Close an open dispute and settle the deposit still held in escrow.
+ *   resolved  → admin's deduction; Trust Point penalty if a violation is confirmed
+ *   settled   → the deduction both parties agreed; no penalty
+ *   dismissed → nothing deducted; the whole deposit goes back to the borrower
+ */
+async function decide(req, status) {
   const row = await getRow(req.params.id);
   if (!row) fail(404, 'Dispute not found.');
   if (row.status !== 'open') fail(409, 'This dispute has already been decided.');
+
+  const held = row.held;   // money still in escrow for this booking (the deposit)
+  let deduction = 0;
+  if (status !== 'dismissed') {
+    deduction = Math.round(Number(req.body?.deduction) * 100);
+    if (!Number.isFinite(deduction) || deduction < 0 || deduction > held) {
+      fail(400, `Deduction must be between RM 0 and the held deposit (${rm(held)}).`, { deduction: `Max ${rm(held)}.` });
+    }
+  }
   const note = cleanText(req.body?.note, 500);
   if (note.length < 5) fail(400, 'Write a short explanation of the decision.', { note: 'Explain the decision.' });
+  const violation = status === 'resolved' && req.body?.violation === true;
   const penalty = violation ? config.TRUST_PENALTY[row.type] : 0;
 
   await transaction(async () => {
@@ -174,32 +191,26 @@ async function decide(req, status, { deduction = 0, violation = false }) {
     if (penalty) await adjustTrust(row.borrower_id, -penalty, `Confirmed violation: ${TYPES[row.type].toLowerCase()} (${row.tool_name})`, 'dispute', row.id);
   });
 
-  const refund = row.deposit - deduction;
+  const refund = held - deduction;
   const label = { resolved: 'Dispute resolved', dismissed: 'Claim dismissed', settled: 'Dispute closed as settled' }[status];
   await notify(row.owner_id, label, `${row.tool_name}: ${rm(deduction)} of the deposit goes to you. Admin note: ${note}`, 'disputes.html');
-  await notify(row.borrower_id, label, `${row.tool_name}: ${rm(deduction)} deducted, ${rm(Math.max(0, refund))} refunded to you.${penalty ? ` −${penalty} Trust Points.` : ''} Admin note: ${note}`, 'disputes.html');
-  return { refund, penalty };
+  await notify(row.borrower_id, label, `${row.tool_name}: ${rm(deduction)} deducted, ${rm(refund)} refunded to you.${penalty ? ` −${penalty} Trust Points.` : ''} Admin note: ${note}`, 'disputes.html');
+  return { deduction, penalty };
 }
 
 router.post('/:id/resolve', requireAdmin, handle(async (req, res) => {
-  const row = await getRow(req.params.id);
-  if (!row) fail(404, 'Dispute not found.');
-  const deduction = await readDeduction(req.body, row);
-  const { penalty } = await decide(req, 'resolved', { deduction, violation: req.body?.violation === true });
+  const { deduction, penalty } = await decide(req, 'resolved');
   res.json({ message: `Dispute resolved. ${rm(deduction)} paid to the lender from the deposit${penalty ? `, ${penalty} Trust Points deducted from the borrower` : ''}.` });
 }));
 
 router.post('/:id/dismiss', requireAdmin, handle(async (req, res) => {
-  await decide(req, 'dismissed', { deduction: 0 });
+  await decide(req, 'dismissed');
   res.json({ message: 'Claim dismissed. The full deposit has been refunded to the borrower.' });
 }));
 
 router.post('/:id/settle', requireAdmin, handle(async (req, res) => {
-  const row = await getRow(req.params.id);
-  if (!row) fail(404, 'Dispute not found.');
-  const deduction = await readDeduction(req.body, row);
-  await decide(req, 'settled', { deduction });
+  const { deduction } = await decide(req, 'settled');
   res.json({ message: `Closed as settled by both parties. ${rm(deduction)} paid to the lender; no Trust Point penalty.` });
 }));
 
-module.exports = { router, TYPES };
+module.exports = { router };

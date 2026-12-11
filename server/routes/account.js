@@ -8,7 +8,7 @@ const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS } = require('../db');
 const PasswordRules = require('../../public/js/password-rules.js');
 const {
-  config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, today, addDays, fail, handle, publicUser, ratingSummary, imageUrl,
+  config, SESSION_COOKIE, COMMITTED, OPEN, sqlList, sha256, today, addDays, fail, handle, count, publicUser, ratingSummary, imageUrl,
   requireAuth, saveImage, deleteImage,
 } = require('../helpers');
 const FieldRules = require('../../public/js/field-rules.js');
@@ -19,10 +19,9 @@ const reviews = require('./reviews');
 const router = express.Router();
 const usersRouter = express.Router();
 
-const freshUser = async id => await db.get('SELECT * FROM users WHERE id = ?', id);
-const count = async (sql, ...params) => (await db.get(sql, ...params)).n;
-const trustHistory = async (userId, limit = 50) => await db.all(`SELECT delta, balance, reason, created_at AS "createdAt" FROM trust_events
-                                                         WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userId, limit);
+const freshUser = id => db.get('SELECT * FROM users WHERE id = ?', id);
+const trustHistory = (userId, limit = 50) => db.all(`SELECT delta, balance, reason, created_at AS "createdAt" FROM trust_events
+                                                    WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userId, limit);
 
 // Bookings waiting for the lender: a reply, a handover or a return inspection.
 const INCOMING_SQL = "SELECT COUNT(*) AS n FROM loans WHERE owner_id = ? AND ((status = 'pending' AND awaiting = 'lender') OR status IN ('confirmed', 'return_pending'))";
@@ -121,7 +120,7 @@ router.post('/deactivate', requireAuth, handle(async (req, res) => {
 const notifRow = n => ({ id: n.id, title: n.title, body: n.body, link: n.link, read: !!n.is_read, createdAt: n.created_at });
 
 router.get('/notifications', requireAuth, handle(async (req, res) => {
-  const limit = Math.min(100, Number(req.query.limit) || 50);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));   // a negative LIMIT would crash the query
   res.json({
     notifications: (await db.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?', req.user.id, limit)).map(notifRow),
     unread: await count('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0', req.user.id),

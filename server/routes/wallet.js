@@ -5,7 +5,7 @@
 
 const express = require('express');
 const { db } = require('../db');
-const { rm, fail, handle, requireStudent, addTransaction } = require('../helpers');
+const { rm, fail, handle, transaction, requireStudent, addTransaction } = require('../helpers');
 const { addCredit, getBalance } = require('../wallet');
 
 const router = express.Router();
@@ -31,8 +31,11 @@ router.post('/topup', requireStudent, handle(async (req, res) => {
   if (!TOPUP_AMOUNTS.includes(amountRm)) fail(400, 'Choose a top-up amount.');
 
   const amount = amountRm * 100;   // RM → sen
-  await addCredit(req.user.id, amount);
-  await addTransaction(null, req.user.id, 'topup', amount, 'TOP', { note: 'Simulated top-up' });
+  // Balance and ledger row are saved together, so the history always matches the balance.
+  await transaction(async () => {
+    await addCredit(req.user.id, amount);
+    await addTransaction(null, req.user.id, 'topup', amount, 'TOP', { note: 'Simulated top-up' });
+  });
   res.json({ message: `Top-up successful. ${rm(amount)} added to your wallet.`, balance: await getBalance(req.user.id) });
 }));
 

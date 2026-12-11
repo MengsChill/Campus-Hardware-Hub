@@ -8,13 +8,9 @@ App.ready(async user => {
   const { esc } = App;
   const isStudent = user.role === 'student';
   let profile;
-
-  async function loadProfile() {
-    profile = await App.api('/api/me/profile');
-    renderCard();
-    renderTrust();
-  }
-  try { await loadProfile(); } catch (err) { showToast(err.message, 'error'); return; }
+  try { profile = await App.api('/api/me/profile'); } catch (err) { showToast(err.message, 'error'); return; }
+  renderCard();
+  renderTrust();
 
   function renderCard() {
     const u = profile.user, s = profile.stats;
@@ -36,13 +32,17 @@ App.ready(async user => {
     if (!isStudent) { panel.hidden = true; return; }
     const u = profile.user, r = profile.trustRules;
     const pct = Math.max(0, Math.min(100, u.trustPoints / 1.5));
+    // Colour of the score: red when flagged, orange when getting low, green otherwise.
+    let level = 'good', colour = '#16A34A';
+    if (u.trustPoints < 80)          { level = 'warn'; colour = '#D97706'; }
+    if (u.trustPoints < r.flagBelow) { level = 'bad';  colour = '#DC2626'; }
     panel.innerHTML = `
       <div class="card-header"><h3>Trust Points</h3></div>
       <div class="trust-meter">
-        <div class="trust-score ${u.trustPoints < r.flagBelow ? 'bad' : u.trustPoints < 80 ? 'warn' : 'good'}">${u.trustPoints}</div>
+        <div class="trust-score ${level}">${u.trustPoints}</div>
         <div style="flex:1;">
           <div class="bar-track" style="height:10px;border-radius:999px;position:relative;">
-            <div class="bar-fill" style="width:${pct}%;border-radius:999px;background:${u.trustPoints < r.flagBelow ? '#DC2626' : u.trustPoints < 80 ? '#D97706' : '#16A34A'};"></div>
+            <div class="bar-fill" style="width:${pct}%;border-radius:999px;background:${colour};"></div>
             <span class="trust-threshold" style="left:${r.flagBelow / 1.5}%;" title="Accounts below ${r.flagBelow} are flagged"></span>
           </div>
           <p class="field-hint" style="margin-top:6px;">Everyone starts with ${r.start}. Below ${r.flagBelow}, your account is flagged for admin review.</p>

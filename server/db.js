@@ -74,7 +74,11 @@ if (DATABASE_URL) {
 }
 
 /* ── Query helpers ────────────────────────────────── */
-const txStore = new AsyncLocalStorage();   // the open transaction, if any
+// Remembers the open transaction (if any) for the code currently running.
+// While db.transaction(fn) runs fn, every db.get/all/run/insert called inside fn
+// automatically uses that transaction's connection, so route code never has
+// to pass a connection around.
+const txStore = new AsyncLocalStorage();
 
 /** Turn `?` placeholders into $1, $2 … (skipping quoted text). */
 function toPg(sql) {
@@ -87,11 +91,19 @@ function toPg(sql) {
   return out;
 }
 
-const params = list => list.map(v => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
+/** Make one query value safe for PostgreSQL. */
+function cleanParam(value) {
+  // undefined and NaN (e.g. Number('abc') from a bad URL id) become NULL,
+  // so a nonsense id simply finds no row (404) instead of crashing the query (500).
+  if (value === undefined || Number.isNaN(value)) return null;
+  if (value === true) return 1;
+  if (value === false) return 0;
+  return value;
+}
 
 async function query(sql, list) {
-  const conn = txStore.getStore() || driver;
-  return conn.query(toPg(sql), params(list));
+  const conn = txStore.getStore() || driver;   // inside a transaction → use it
+  return conn.query(toPg(sql), list.map(cleanParam));
 }
 
 const db = {
@@ -99,9 +111,9 @@ const db = {
   all:    async (sql, ...p) => (await query(sql, p)).rows,
   run:    async (sql, ...p) => ({ changes: (await query(sql, p)).rowCount }),
   insert: async (sql, ...p) => (await query(sql + ' RETURNING id', p)).rows[0].id,
-  /** Run several statements atomically. Queries inside fn join the transaction automatically. */
+  /** Run several statements atomically: all of them are saved, or (on any error) none. */
   transaction(fn) {
-    if (txStore.getStore()) return fn();
+    if (txStore.getStore()) return fn();   // already inside one → just join it
     return driver.transaction(conn => txStore.run(conn, fn));
   },
   close: () => driver.close(),
@@ -234,8 +246,7 @@ const SCHEMA = `
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     type       TEXT NOT NULL,                              -- payment | release_fee | refund | deposit_deduction | topup
     amount     INTEGER NOT NULL,                           -- sen
-    method     TEXT,                                       -- wallet (payments only; card | fpx on old rows)
-    card_last4 TEXT,
+    method     TEXT,                                       -- 'wallet' on payments (Campus Credit)
     reference  TEXT NOT NULL,
     note       TEXT,
     created_at TEXT NOT NULL DEFAULT now_text()

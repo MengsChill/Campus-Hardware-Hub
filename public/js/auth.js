@@ -207,13 +207,17 @@ async function submitPasswordReset(e) {
   const password = document.getElementById('resetPassword').value;
   const confirm  = document.getElementById('resetConfirm').value;
 
+  let confirmError = '';
+  if (!confirm) confirmError = 'Please confirm your new password.';
+  else if (confirm !== password) confirmError = 'Passwords do not match.';
+
   // Check the form in the browser first; the server checks everything again.
   const errors = {
     resetEmail:    validateLoginEmail(email),
     resetCampusId: value('resetCampusId') ? '' : 'Enter your Student or Staff ID.',
     resetPhone:    value('resetPhone') ? '' : 'Enter the phone number on your account.',
     resetPassword: password ? passwordErrors(password, { email }) : 'Please create a new password.',
-    resetConfirm:  !confirm ? 'Please confirm your new password.' : confirm !== password ? 'Passwords do not match.' : '',
+    resetConfirm:  confirmError,
   };
   Object.entries(errors).forEach(([id, msg]) => (msg ? setError(id, msg) : clearError(id, false)));
   const firstError = RESET_FIELDS.find(id => errors[id]);

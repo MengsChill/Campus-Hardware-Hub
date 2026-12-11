@@ -50,8 +50,14 @@ function loanCard(loan) {
   }[loan.status];
 
   const showHandover = ['awaiting_payment', 'pending', 'confirmed'].includes(loan.status);
+
+  // Red border for problems, blue highlight when the viewer has something to do.
+  let cardClass = '';
+  if (loan.status === 'overdue' || loan.status === 'disputed') cardClass = 'overdue';
+  else if (myTurn && !isAdmin) cardClass = 'highlight';
+
   return `
-    <article class="loan-card ${loan.status === 'overdue' || loan.status === 'disputed' ? 'overdue' : myTurn && !isAdmin ? 'highlight' : ''}" data-loan-id="${loan.id}">
+    <article class="loan-card ${cardClass}" data-loan-id="${loan.id}">
       <div class="thumb">${App.toolImage(loan.tool.image, { small: true, alt: loan.tool.name })}</div>
       <div>
         <div class="loan-card-head">
@@ -112,15 +118,23 @@ function bindLoanActions(root, getLoans, reload) {
   });
 }
 
-async function postLoanAction(loan, action, body = {}) {
+/**
+ * Send one booking action (accept, cancel, return…) to the server and show the result.
+ * Returns true when the list should be reloaded.
+ * fieldIds (optional) maps the server's field names to input ids, so errors appear under the inputs.
+ */
+async function postLoanAction(loan, action, body = {}, fieldIds = null) {
   try {
     const res = await App.api(`/api/loans/${loan.id}/${action}`, body);
     showToast(res.message, 'success');
     return true;
   } catch (err) {
-    if (err.fields) return err;              // caller shows field errors
+    if (fieldIds && err.fields) {
+      App.showFieldErrors(err, fieldIds);
+      return false;
+    }
     showToast(err.message, 'error');
-    return err.status === 409;               // state changed elsewhere → refresh
+    return err.status === 409;   // 409 = the booking changed elsewhere, so reload to show it
   }
 }
 
@@ -184,13 +198,11 @@ const LOAN_ACTIONS = {
         </div>
         <div class="form-group" style="margin-bottom:0;"><label for="coMsg">Message <span class="muted">(optional)</span></label>
           <textarea id="coMsg" class="form-control" rows="2" maxlength="300" placeholder="e.g. I have class until 3pm, can we meet at 4?"></textarea></div>`,
-      onSubmit: async el => {
-        const res = await postLoanAction(loan, 'counter', {
-          handoverTime: el.querySelector('#coTime').value, handoverLocation: el.querySelector('#coPlace').value.trim(), message: el.querySelector('#coMsg').value.trim(),
-        });
-        if (res instanceof Error) { App.showFieldErrors(res, { handoverTime: 'coTime', handoverLocation: 'coPlace' }); return false; }
-        return res;
-      },
+      onSubmit: el => postLoanAction(loan, 'counter', {
+        handoverTime: el.querySelector('#coTime').value,
+        handoverLocation: el.querySelector('#coPlace').value.trim(),
+        message: el.querySelector('#coMsg').value.trim(),
+      }, { handoverTime: 'coTime', handoverLocation: 'coPlace' }),
     });
   },
 
@@ -200,8 +212,8 @@ const LOAN_ACTIONS = {
       message: `Decline this booking for ${loan.tool.name}? The borrower gets a full refund of ${App.money(loan.cost.escrow)}.`,
       input: { label: 'Reason', placeholder: 'e.g. I need it myself that week.' },
     });
-    if (note === null) return false;
-    return postLoanAction(loan, 'decline', { note: note === true ? '' : note });
+    if (note === null) return false;   // dialog closed
+    return postLoanAction(loan, 'decline', { note });
   },
 
   async cancel(loan) {
@@ -210,8 +222,8 @@ const LOAN_ACTIONS = {
       message: loan.cost.escrow ? `Cancel this booking? ${App.money(loan.cost.escrow)} will be fully refunded to the borrower and the booking stays in the history.` : 'Cancel this booking?',
       input: { label: 'Reason', placeholder: 'e.g. Plans changed' },
     });
-    if (reason === null) return false;
-    return postLoanAction(loan, 'cancel', { reason: reason === true ? '' : reason });
+    if (reason === null) return false;   // dialog closed
+    return postLoanAction(loan, 'cancel', { reason });
   },
 
   async void(loan) {
@@ -275,7 +287,7 @@ const LOAN_ACTIONS = {
       const m = App.modal({
         title: 'Inspect returned item',
         body: `
-          <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:12px;">${App.esc(detail.borrower.name)} returned <strong>${App.esc(detail.tool.name)}</strong> ${App.timeAgo(detail.timestamps.returned)}. Compare the item with their photo.</p>
+          <p style="font-size:13.5px;color:var(--gray-700);margin-bottom:12px;">${App.esc(detail.borrower.name)} returned <strong>${App.esc(detail.tool.name)}</strong> (${App.timeAgo(detail.timestamps.returned)}). Compare the item with their photo.</p>
           ${detail.returnPhoto ? `<div class="photo-frame"><img src="${App.esc(detail.returnPhoto)}" alt="Condition photo from borrower" /></div>` : ''}
           ${detail.returnNote ? `<div class="loan-message"><strong>Borrower:</strong> ${App.esc(detail.returnNote)}</div>` : ''}
           <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label for="inspectNote">Note <span class="muted">(optional)</span></label>
@@ -308,7 +320,7 @@ const LOAN_ACTIONS = {
     const promise = formModal({
       title: 'File a claim', submitText: 'File Claim', danger: true,
       body: `
-        <div class="notice info" style="margin-bottom:14px;"><div>An admin reviews the evidence and decides how much of the <strong>${App.money(loan.cost.deposit)}</strong> deposit goes to you. Confirmed violations also cost the borrower Trust Points.</div></div>
+        <div class="notice info" style="margin-bottom:14px;"><div>An admin reviews the evidence and decides how much of the <b>${App.money(loan.cost.deposit)}</b> deposit goes to you. Confirmed violations also cost the borrower Trust Points.</div></div>
         <div class="form-group"><label>Claim type</label>
           <div class="choice-group">${types.map(([v, l], i) => `<label class="choice danger"><input type="radio" name="dType" value="${v}" ${i === 0 ? 'checked' : ''} /> ${l}</label>`).join('')}</div>
           <span class="error-msg" id="typeErr"></span></div>
@@ -345,15 +357,17 @@ const LOAN_ACTIONS = {
     const asBorrower = loan.viewerRole === 'borrower';
     const other = asBorrower ? loan.owner : loan.borrower;
     const mine = type => detail.myReviews.find(r => r.targetType === type);
+    // createdAt is a UTC database time; reviews can be edited for reviewEditDays after it.
+    const editableUntil = r => new Date(Date.parse(r.createdAt.replace(' ', 'T') + 'Z') + detail.reviewEditDays * 86400000);
     const section = (type, label) => {
       const r = mine(type);
       return `
         <div class="review-form" data-type="${type}">
-          <label>${label}</label>
+          <label>${App.esc(label)}</label>
           <div class="star-input" role="radiogroup" aria-label="${App.esc(label)}">${[1, 2, 3, 4, 5].map(n => `
             <button type="button" data-star="${n}" class="${r && n <= r.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">&starf;</button>`).join('')}</div>
           <textarea class="form-control" rows="2" maxlength="600" placeholder="Written feedback (optional)">${App.esc(r?.comment || '')}</textarea>
-          ${r ? `<p class="field-hint">You can edit this review until ${App.fmtDate(App.addDays(r.createdAt.slice(0, 10), 7))}.</p>` : ''}
+          ${r ? `<p class="field-hint">You can edit this review until ${App.fmtDate(editableUntil(r))}.</p>` : ''}
         </div>`;
     };
     return formModal({

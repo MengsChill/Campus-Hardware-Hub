@@ -16,7 +16,12 @@ App.ready(async () => {
   } catch (err) { root.innerHTML = App.emptyState(err.message); return; }
 
   if (loan.viewerRole !== 'borrower') { root.innerHTML = App.emptyState('Only the borrower can pay for this booking.'); return; }
-  if (loan.status !== 'awaiting_payment') { renderDone(loan.status === 'cancelled' ? null : loan); return; }
+  if (loan.status !== 'awaiting_payment') {
+    // Already paid → show the success card; closed (cancelled, declined, voided) → say it is no longer active.
+    const closed = ['cancelled', 'declined', 'voided'].includes(loan.status);
+    renderDone(closed ? null : loan);
+    return;
+  }
 
   const deadline = new Date(new Date(loan.timestamps.created.replace(' ', 'T') + 'Z').getTime() + loan.paymentWindowMinutes * 60000);
   const enough = wallet.balance >= loan.cost.total;

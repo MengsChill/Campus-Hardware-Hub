@@ -42,11 +42,12 @@ export function openBookingChat(App, loanId, title, toast) {
   stop = bindBookingChat(App, chat.el, loanId, toast);
 }
 
+/** Draw the chat inside root. Returns a function that stops its polling. */
 export function mountBookingChat(App, root, loanId, toast, onRead) {
   root.innerHTML = `
     <div class="chat-thread-body">${chatBody(App)}</div>
     <div class="chat-thread-footer">${chatFooter}</div>`;
-  bindBookingChat(App, root, loanId, toast, onRead);
+  return bindBookingChat(App, root, loanId, toast, onRead);
 }
 
 function bindBookingChat(App, root, loanId, toast, onRead) {

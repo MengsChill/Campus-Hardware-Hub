@@ -6,13 +6,14 @@ App.ready(async () => {
   const list = document.getElementById('requestList');
   const tabs = document.getElementById('requestTabs');
   let loans = [];
-  let current = new URLSearchParams(location.search).get('tab') || 'action';
 
   const GROUPS = {
     action: { label: 'Needs action', statuses: ['pending', 'confirmed', 'return_pending'], empty: 'No bookings need your attention right now.' },
     active: { label: 'On loan',      statuses: ['active', 'overdue', 'disputed'],          empty: 'None of your hardware is out on loan.' },
     closed: { label: 'Closed',       statuses: ['completed', 'cancelled', 'declined', 'voided'], empty: 'No closed bookings yet.' },
   };
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  let current = GROUPS[tabParam] ? tabParam : 'action';
 
   function render() {
     tabs.innerHTML = Object.entries(GROUPS).map(([key, g]) => {
