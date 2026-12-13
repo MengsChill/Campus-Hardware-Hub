@@ -10,59 +10,43 @@ rise and fall with their behaviour.
 | Part | Technology |
 |------|------------|
 | Server | Node.js 22 + Express 4 |
-| Database | PostgreSQL: Supabase online, or PGlite (PostgreSQL running inside Node) on your own computer |
+| Database | PostgreSQL on Supabase |
+| Hosting | Render (free plan, Singapore) |
 | Front end | Plain HTML, CSS and JavaScript (no framework, no build step) |
 | Security | bcrypt password hashing, HttpOnly session cookies |
 | Tests | Node's built-in test runner (`node --test`) |
 
 ## How to run it
 
-**Requirement:** [Node.js](https://nodejs.org) **22.13 or newer** (check with `node -v`).
+The app runs online on **Render**. No installation is needed: open
 
-```bash
-npm install        # install the dependencies (once)
-npm run dev        # start the website
-```
+**https://campus-hardware-hub.onrender.com**
 
-Then open **http://localhost:3000** in a browser.
+in a browser.
 
-No database setup and no `.env` file are needed: `npm run dev` creates a local database in
-`data/pglite` and stores photos in `uploads/` automatically. Delete those two folders to
-start again from empty.
+> Render's free plan puts the site to sleep after about 15 minutes without visitors. The
+> first visit after that takes 30–60 seconds to load; after that it is fast again.
 
 ### First use
 
-The site starts with no accounts and no listings.
-
 1. **Create an admin:** open **Register**, choose **Admin**, use a staff email
-   (e.g. `name@tarc.edu.my`), a staff ID such as `T98765432`, and the admin secret code. The local default code is
-   **`CHH-ADMIN-2026`** (change it with `ADMIN_SECRET_CODE`).
+   (e.g. `name@tarc.edu.my`), a staff ID such as `T98765432`, and the admin secret code
+   (`ADMIN_SECRET_CODE`, shown in the Render service's **Environment** tab).
 2. **Create students:** register with a `@student.tarc.edu.my` email.
 3. **Add money:** students pay with *Campus Credit*, a simulated wallet. Top up
    RM 10/20/50/100 on the **Wallet** page (no real money is involved).
 4. **List an item:** **My Listings → Add a listing**, then book it from another student account.
 
-### All commands
+### How it is deployed
 
-| Command | What it does |
-|---------|--------------|
-| `npm install` | Installs the dependencies |
-| `npm run dev` | Starts the site with the local database and restarts it when a file changes |
-| `npm start` | Starts the site without auto-restart (used by the live server on Render) |
-| `npm run dev:supabase` | Starts the site using the Supabase database from your `.env` file |
-| `npm test` | Runs the automated tests on a temporary database (your data is not touched) |
+The site is deployed on Render from `render.yaml` (free plan, Singapore region):
 
-### Settings (optional environment variables)
-
-Copy `.env.example` to `.env` to use them. Never commit `.env`: it holds passwords.
-
-| Variable | Purpose |
-|----------|---------|
-| `DATABASE_URL` | Supabase **Session pooler** connection string. Not set = local database |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Store photos in a private Supabase Storage bucket. Not set = local `uploads/` folder |
-| `ADMIN_SECRET_CODE` | Secret code required to register an admin account |
-| `PORT` | Port number (default 3000) |
-| `DATA_DIR`, `UPLOAD_DIR` | Where the local database and photos are stored |
+- Render runs `npm install` to build and `npm start` to start the server.
+- Render's disk is wiped on every restart, so the database and photos are stored in
+  **Supabase** (also in Singapore, so database queries stay fast).
+- `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are kept in the Render
+  environment group **Campus Hardware Hub**; Render generates its own `ADMIN_SECRET_CODE`.
+- Tables and the photo bucket are created automatically on first start.
 
 ## The six modules
 
@@ -141,17 +125,4 @@ tests/                    Automated tests
   field-rules.test.js     Form and password rules
   production.test.js      Security headers and caching in production mode
 render.yaml               Deployment settings for Render (the live website)
-.env.example              Template for the optional settings
 ```
-
-Folders created automatically and not part of the source: `node_modules/` (by `npm install`),
-`data/` and `uploads/` (local database and photos). All three are ignored by Git.
-
-## Deploying on Render
-
-`render.yaml` uses Render's **free plan**. Render's disk is wiped on every restart, so the
-database and photos live in Supabase. `DATABASE_URL`, `SUPABASE_URL` and
-`SUPABASE_SERVICE_ROLE_KEY` are kept in the Render environment group **Campus Hardware Hub**,
-and Render generates its own `ADMIN_SECRET_CODE` (see the service's **Environment** tab).
-Tables and the photo bucket are created automatically on first start. The service runs in
-Singapore, the same region as the Supabase project, so database queries stay fast.
