@@ -1,7 +1,3 @@
-/* ============================================================
-   Module 2 – Hardware Inventory & Listing (HIL)
-   ============================================================ */
-
 const express = require('express');
 const { db } = require('../db');
 const {
@@ -44,8 +40,8 @@ function serializeTool(row, viewer) {
     conditionName: CONDITIONS[row.condition] || row.condition,
     location: row.location,
     maxDays: row.max_days,
-    dailyRate: row.daily_rate,          // sen
-    deposit: row.deposit,               // sen
+    dailyRate: row.daily_rate,
+    deposit: row.deposit,
     image: imageUrl(row.cover),
     status: row.status,
     availability: availability(row),
@@ -69,16 +65,12 @@ const getToolRow = id => db.get(`${TOOL_SELECT} WHERE t.id = ?`, Number(id));
 const toolPhotos = async id => (await db.all('SELECT id, path FROM tool_photos WHERE tool_id = ? ORDER BY position, id', id))
   .map(p => ({ id: p.id, url: imageUrl(p.path) }));
 
-// Reviews of the item itself. toolName is dropped: on the item's own page it would only repeat the name.
 const toolReviews = async (toolId, viewer) =>
   (await db.all(`${reviews.REVIEW_SELECT} WHERE r.tool_id = ? AND r.target_type = 'tool' AND r.removed = 0 ORDER BY r.id DESC`, toolId))
     .map(r => ({ ...reviews.serialize(r, viewer), toolName: null }));
 
-// A price typed in RM: digits, optionally followed by up to 2 decimal places (5, 5.5, 5.50).
-// A blank box does not match, so an empty price is an error instead of silently becoming RM 0.
 const MONEY_FORMAT = /^\d+(\.\d{1,2})?$/;
 
-/** Check a price in RM and return it in sen (RM 5.50 → 550). */
 function readMoney(value, max, label, field, errors) {
   const amount = Number(value);
   if (!MONEY_FORMAT.test(String(value ?? '').trim()) || amount > max) {
@@ -114,17 +106,11 @@ function readToolInput(body) {
   return input;
 }
 
-/**
- * photos: ordered array of { id } (keep an existing photo) or { data } (new upload).
- * Saves new images first so a bad file fails before anything changes.
- */
 async function applyPhotos(toolId, photos) {
   if (!Array.isArray(photos)) return;
   if (photos.length > config.MAX_PHOTOS) fail(400, `You can upload at most ${config.MAX_PHOTOS} photos.`);
   const existing = await db.all('SELECT id, path FROM tool_photos WHERE tool_id = ?', toolId);
 
-  // Step 1: save every new image. `plan` lists the photos in display order:
-  // { path } for a newly saved image, { id } for an existing photo to keep.
   const plan = [];
   for (const p of photos) {
     if (p && p.data) plan.push({ path: await saveImage(p.data, 'tools') });
@@ -132,14 +118,12 @@ async function applyPhotos(toolId, photos) {
   }
   const keepIds = plan.filter(p => p.id).map(p => p.id);
 
-  // Step 2: delete the old photos that are no longer in the list.
   for (const photo of existing) {
     if (!keepIds.includes(photo.id)) {
       await db.run('DELETE FROM tool_photos WHERE id = ?', photo.id);
       deleteImage(photo.path);
     }
   }
-  // Step 3: insert the new photos and save everyone's position (0 = cover photo).
   for (let position = 0; position < plan.length; position++) {
     const p = plan[position];
     if (p.path) await db.run('INSERT INTO tool_photos (tool_id, path, position) VALUES (?, ?, ?)', toolId, p.path, position);
@@ -147,7 +131,6 @@ async function applyPhotos(toolId, photos) {
   }
 }
 
-/* ── Meta ─────────────────────────────────────────── */
 router.get('/meta', requireAuth, handle(async (req, res) => {
   res.json({
     categories: CATEGORIES, conditions: CONDITIONS, maxLoanDays: config.MAX_LOAN_DAYS,
@@ -155,8 +138,6 @@ router.get('/meta', requireAuth, handle(async (req, res) => {
   });
 }));
 
-/* ── Read: list / search / filter ─────────────────── */
-// scope=catalog (default) | mine | all (admin)
 router.get('/', requireAuth, handle(async (req, res) => {
   const scope = String(req.query.scope || 'catalog');
   const where = [];
@@ -190,7 +171,6 @@ router.get('/', requireAuth, handle(async (req, res) => {
     .map(row => serializeTool(row, req.user));
 
   if (['available', 'on_loan', 'maintenance'].includes(req.query.availability)) tools = tools.filter(t => t.availability === req.query.availability);
-  // Optional paging: ?limit=24&offset=48. `total` counts every match.
   const total = tools.length;
   if (req.query.limit) {
     const limit  = Math.min(100, Math.max(1, Number(req.query.limit) || 0));
@@ -200,7 +180,6 @@ router.get('/', requireAuth, handle(async (req, res) => {
   res.json({ tools, total });
 }));
 
-/* ── Read: detail ─────────────────────────────────── */
 router.get('/:id', requireAuth, handle(async (req, res) => {
   const row = await getToolRow(req.params.id);
   const isOwner = row && row.owner_id === req.user.id;
@@ -210,7 +189,6 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   tool.photos = await toolPhotos(row.id);
   tool.reviews = await toolReviews(row.id, req.user);
   tool.owner.rating = await ratingSummary("target_user_id = ? AND target_type = 'user'", row.owner_id);
-  // Dates already taken by confirmed bookings, so borrowers can pick free dates.
   tool.bookedRanges = await db.all(`SELECT start_date AS start, end_date AS end FROM loans
                                   WHERE tool_id = ? AND status IN (${sqlList(COMMITTED)}) AND end_date >= ? ORDER BY start_date`, row.id, today());
   const mine = await db.get(`SELECT id, status, start_date, end_date FROM loans
@@ -220,7 +198,6 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   res.json({ tool });
 }));
 
-/* ── Create ───────────────────────────────────────── */
 router.post('/', requireStudent, handle(async (req, res) => {
   const input = readToolInput(req.body || {});
   const id = await transaction(async () => {
@@ -232,7 +209,6 @@ router.post('/', requireStudent, handle(async (req, res) => {
   res.status(201).json({ tool: serializeTool(await getToolRow(id), req.user) });
 }));
 
-/* ── Update ───────────────────────────────────────── */
 async function getOwnedTool(req) {
   const row = await getToolRow(req.params.id);
   if (!row || row.status === 'removed') fail(404, 'Listing not found.');
@@ -248,7 +224,6 @@ router.put('/:id', requireStudent, handle(async (req, res) => {
                 daily_rate = ?, deposit = ?, updated_at = now_text() WHERE id = ?`, input.name, input.category, input.description, input.specs, input.condition, input.location, input.maxDays, input.dailyRate, input.deposit, row.id);
     await applyPhotos(row.id, req.body.photos);
   });
-  // Existing bookings keep the price they were paid at.
   res.json({ tool: serializeTool(await getToolRow(row.id), req.user), message: 'Listing updated. Existing bookings keep their original price.' });
 }));
 
@@ -266,7 +241,6 @@ router.post('/:id/status', requireStudent, handle(async (req, res) => {
   });
 }));
 
-/* ── Delete (owner or admin) ──────────────────────── */
 const REMOVAL_REASONS = { no_longer_offered: 'No longer offered', broken: 'Broken', scrapped: 'Scrapped', other: 'Other' };
 
 router.delete('/:id', requireAuth, handle(async (req, res) => {
@@ -291,7 +265,6 @@ router.delete('/:id', requireAuth, handle(async (req, res) => {
 
   await transaction(async () => {
     await db.run(`UPDATE tools SET status = 'removed', removed_reason = ?, updated_at = now_text() WHERE id = ?`, reason, row.id);
-    // Open requests are declined and fully refunded (same steps as any other decline).
     const open = await db.all(`SELECT * FROM loans WHERE tool_id = ? AND status IN ('awaiting_payment', 'pending')`, row.id);
     for (const loan of open) {
       const refundText = await closeWithRefund(loan, 'declined', req.user.id, 'The listing was removed.');

@@ -1,7 +1,3 @@
-/* ============================================================
-   Admin – Manage Users (flag review, suspend / reactivate / restore, Trust Points)
-   ============================================================ */
-
 App.ready(async () => {
   const { esc } = App;
   const body = document.getElementById('usersBody');

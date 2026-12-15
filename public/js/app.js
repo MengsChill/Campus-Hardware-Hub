@@ -1,14 +1,6 @@
-/* ============================================================
-   Campus Hardware Lending System – App Shell & Shared Helpers
-   Every signed-in page loads: auth.js → app.js → its page script.
-   Pages call App.ready(user => { ... }) to start once the session
-   has been verified and the sidebar/topbar have been drawn.
-   ============================================================ */
-
 const App = (() => {
   let currentUser = null;
 
-  /* ── Navigation ─────────────────────────────────── */
   const NAV = {
     student: [
       { section: 'Main' },
@@ -43,17 +35,14 @@ const App = (() => {
     ],
   };
 
-  /* ── Formatting helpers ─────────────────────────── */
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ESC[ch]);
 
-  // 'YYYY-MM-DD' = calendar date; 'YYYY-MM-DD HH:MM' = local time typed by a user;
-  // 'YYYY-MM-DD HH:MM:SS' = a database timestamp, stored in UTC.
   function toDate(value, utc = true) {
     if (!value) return null;
     if (value instanceof Date) return value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(value + 'T00:00:00');
-    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(value)) return new Date(value.replace(' ', 'T'));   // handover times
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(value)) return new Date(value.replace(' ', 'T'));
     const s = String(value).replace(' ', 'T');
     return new Date(utc && !/Z|[+-]\d\d:?\d\d$/.test(s) ? s + 'Z' : s);
   }
@@ -90,7 +79,6 @@ const App = (() => {
   const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const money = sen => `RM ${(Number(sen || 0) / 100).toFixed(2)}`;
 
-  /* ── Small UI builders ──────────────────────────── */
   function toolImage(url, opts = {}) {
     if (url) return `<img src="${esc(url)}" alt="${esc(opts.alt || 'Hardware photo')}" loading="lazy" />`;
     return `<div class="img-placeholder ${opts.small ? 'sm' : ''}"><span>No photo yet</span></div>`;
@@ -153,7 +141,6 @@ const App = (() => {
     return `<span class="days-pill ${loan.daysLeft <= 2 ? 'warn' : 'ok'}">${plural(loan.daysLeft, 'day')} left</span>`;
   }
 
-  /** Module 4 – the loan stage at a glance. */
   function stageTracker(loan) {
     const stages = [
       ['Booked', true],
@@ -174,7 +161,6 @@ const App = (() => {
   const emptyState = (text, action = '') =>
     `<div class="empty-state"><p>${esc(text)}</p>${action}</div>`;
 
-  /* ── API wrapper ────────────────────────────────── */
   class ApiError extends Error {
     constructor(message, status, fields) { super(message); this.status = status; this.fields = fields || null; }
   }
@@ -189,7 +175,6 @@ const App = (() => {
     return body;
   }
 
-  /** Show field errors from the server; idMap maps API field → input id. */
   function showFieldErrors(err, idMap = {}) {
     if (!err.fields) return false;
     Object.entries(err.fields).forEach(([name, msg]) => setError(idMap[name] || name, msg));
@@ -206,7 +191,6 @@ const App = (() => {
     try { return await fn(); } finally { setLoading(btn, false); }
   }
 
-  /* ── Modals ─────────────────────────────────────── */
   function modal({ title, body = '', footer = '', size = '', onClose } = {}) {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay open';
@@ -233,7 +217,7 @@ const App = (() => {
     const onKey = e => {
       if (overlay !== [...document.querySelectorAll('.modal-overlay.open')].pop()) return;
       if (e.key === 'Escape') close();
-      if (e.key === 'Tab') {   // keep keyboard focus inside the dialog
+      if (e.key === 'Tab') {
         const focusable = [...overlay.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
           .filter(el => el.offsetParent !== null);
         if (!focusable.length) return;
@@ -246,7 +230,6 @@ const App = (() => {
     overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(); });
     overlay.querySelector('.modal-close').addEventListener('click', close);
     overlay.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', close));
-    // On touch screens focusing an input would pop up the keyboard and scroll past the content.
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
       setTimeout(() => overlay.querySelector('input:not([type=hidden]):not([type=file]):not([type=radio]), textarea, select')?.focus(), 50);
     } else {
@@ -256,7 +239,6 @@ const App = (() => {
     return { el: overlay, body: overlay.querySelector('.app-modal-body'), close };
   }
 
-  /** Confirmation dialog. Resolves true / the typed text, or null if cancelled. */
   function confirm({ title, message, confirmText = 'Confirm', danger = false, input } = {}) {
     return new Promise(resolve => {
       let done = false;
@@ -291,10 +273,8 @@ const App = (() => {
     });
   }
 
-  /* ── Images ─────────────────────────────────────── */
   const MAX_UPLOAD_MB = 10;
 
-  /** Resize an image file in the browser and return a JPEG data URL. */
   function resizeImage(file, maxDim) {
     return new Promise((resolve, reject) => {
       if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error('Please choose a JPG, PNG or WebP image.'));
@@ -318,7 +298,6 @@ const App = (() => {
     });
   }
 
-  /** Single-image upload box with an empty-state placeholder. */
   function uploader(container, opts = {}) {
     const state = { current: opts.current || null, data: null, removed: false };
     container.className = `upload-box ${opts.round ? 'round' : ''}`;
@@ -378,16 +357,12 @@ const App = (() => {
     return {
       data: () => state.data,
       setCurrent(url) { state.current = url; state.data = null; state.removed = false; render(); },
-      pick: () => input.click(),   // open the file picker
-      clear,                       // remove the photo (calls onChange(null))
+      pick: () => input.click(),
+      clear,
       markInvalid() { container.classList.add('invalid'); },
     };
   }
 
-  /**
-   * Multi-photo manager: thumbnails + an "add photo" tile. The first photo is the cover.
-   * value() → [{ id }] for kept photos and [{ data }] for new ones, in display order.
-   */
   function photoManager(container, { photos = [], max = 5, maxDim = 1200, title = 'Add photo', onChange } = {}) {
     let items = photos.map(p => ({ id: p.id, url: p.url }));
     container.className = 'photo-manager';
@@ -438,7 +413,6 @@ const App = (() => {
     };
   }
 
-  /** Photo gallery with thumbnails (read-only). */
   function gallery(photos, alt) {
     if (!photos.length) return `<div class="detail-media">${toolImage(null)}</div>`;
     return `
@@ -456,8 +430,6 @@ const App = (() => {
     root.querySelectorAll('[data-gallery-src]').forEach(b => b.classList.toggle('active', b === thumb));
   });
 
-  /* ── Reviews ────────────────────────────────────── */
-  /** The comment line of one review. Admins still see hidden comments, marked as hidden. */
   function reviewComment(r, isAdmin) {
     if (r.commentHidden && !isAdmin) return '<p class="review-comment hidden-comment">Comment hidden by an admin</p>';
     if (!r.comment) return '';
@@ -485,7 +457,6 @@ const App = (() => {
       </li>`).join('')}</ul>`;
   }
 
-  /** Admin moderation buttons inside a review list. */
   function bindReviewModeration(root, onChange) {
     root.addEventListener('click', async e => {
       const btn = e.target.closest('[data-review-act]');
@@ -510,7 +481,6 @@ const App = (() => {
     });
   }
 
-  /* ── Public profile ─────────────────────────────── */
   async function showUserProfile(userId) {
     const m = modal({ title: 'Profile', size: 'lg', body: loading() });
     const load = async () => {
@@ -559,7 +529,6 @@ const App = (() => {
         <td>${h.balance}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
-  /* ── Booking chat (Module 3) ────────────────────── */
   async function openChat(loanId, title) {
     try {
       const { openBookingChat } = await import('./chat.js');
@@ -569,7 +538,6 @@ const App = (() => {
     }
   }
 
-  /* ── Loan detail & receipt ──────────────────────── */
   const EVENT_TEXT = {
     requested:        ['Booking created', ''],
     paid:             ['Payment completed – held in escrow', 'good'],
@@ -691,7 +659,6 @@ const App = (() => {
     } catch (err) { m.body.innerHTML = emptyState(err.message); }
   }
 
-  /* ── Shell (sidebar + topbar) ───────────────────── */
   function renderShell(user) {
     const page = document.body.dataset.page;
 
@@ -761,8 +728,6 @@ const App = (() => {
     }
     if (user.role === 'admin') document.body.classList.add('role-admin');
 
-    // Sidebar: hover the menu button to slide it in, click to keep it open
-    // (click again to hide). On small screens the button opens a drawer.
     const hamburger = topbar.querySelector('[data-toggle-sidebar]');
     const desktopMQ = window.matchMedia('(min-width: 901px)');
     const hoverMQ   = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -811,7 +776,6 @@ const App = (() => {
     document.querySelectorAll('[data-logout]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); logout(); }));
   }
 
-  /** Give each table cell its column name so phones can show rows as labelled cards. */
   function labelTables(root = document) {
     root.querySelectorAll('.data-table').forEach(table => {
       const headers = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
@@ -829,7 +793,6 @@ const App = (() => {
     requestAnimationFrame(() => { labelQueued = false; labelTables(); });
   }).observe(document.documentElement, { childList: true, subtree: true });
 
-  // Any element with data-user-id opens that person's profile.
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-user-id]');
     if (el && !e.target.closest('[data-act]')) { e.preventDefault(); e.stopPropagation(); showUserProfile(el.dataset.userId); }
@@ -841,7 +804,7 @@ const App = (() => {
       message: 'Are you sure you want to log out of Campus Hardware Lending System?',
     });
     if (!ok) return;
-    try { await apiRequest('/api/auth/logout', {}); } catch { /* still leave */ }
+    try { await apiRequest('/api/auth/logout', {}); } catch { }
     announceSessionChange();
     window.location.replace('login.html?loggedout=1');
   }
@@ -854,7 +817,7 @@ const App = (() => {
         el.textContent = n > 99 ? '99+' : n;
         el.hidden = n === 0;
       });
-    } catch { /* badges are optional */ }
+    } catch { }
   }
 
   function updateUser(user) {
@@ -878,18 +841,14 @@ const App = (() => {
     currentUser = user;
     renderShell(user);
     refreshCounts();
-    // Keep the badges current while the tab is open.
     setInterval(() => { if (!document.hidden) refreshCounts(); }, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshCounts(); checkSession(); } });
     window.addEventListener('focus', checkSession);
-    window.addEventListener('pageshow', e => { if (e.persisted) checkSession(); });   // restored by Back button
-    // Another tab signed in or out → this page belongs to the old account.
+    window.addEventListener('pageshow', e => { if (e.persisted) checkSession(); });
     window.addEventListener('storage', e => { if (e.key === SESSION_EVENT_KEY) checkSession(); });
     return user;
   }
 
-  // The sign-in cookie is shared by every tab. If it now belongs to a different
-  // account (or none), reload so the page never mixes two accounts.
   let checkingSession = false;
   async function checkSession() {
     if (checkingSession || !currentUser) return;
@@ -898,7 +857,7 @@ const App = (() => {
       const { ok, status, data } = await apiRequest('/api/auth/me');
       if (status === 401) window.location.replace('login.html?expired=1');
       else if (ok && data.user && data.user.id !== currentUser.id) window.location.replace('dashboard.html');
-    } catch { /* offline – try again next time */ }
+    } catch { }
     finally { checkingSession = false; }
   }
 

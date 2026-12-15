@@ -1,18 +1,9 @@
-/* ============================================================
-   Campus Hardware Lending System – Shared Password Rules
-   Loaded by the browser (window.PasswordRules) and by server.js
-   (require) so both sides enforce exactly the same policy.
-   ============================================================ */
-
 (function (root) {
   const MIN_LENGTH = 10;
   const MAX_LENGTH = 64;
-  // bcrypt only uses the first 72 bytes of a password, so anything longer would be
-  // silently ignored. Accented letters and emoji take 2–4 bytes each.
   const MAX_BYTES = 72;
   const byteLength = text => new TextEncoder().encode(text).length;
 
-  // Small list of the most common leaked passwords (lowercase).
   const COMMON_PASSWORDS = [
     'password', 'password1', 'password123', 'passw0rd', 'p@ssw0rd', 'p@ssword1',
     '123456', '12345678', '123456789', '1234567890', 'qwerty', 'qwerty123',
@@ -29,7 +20,6 @@
     const lower = pw.toLowerCase();
     const ctx = context || {};
 
-    // Personal info: email username and each name part with 3+ letters.
     const personal = [];
     if (ctx.email) {
       const local = String(ctx.email).split('@')[0].toLowerCase();
@@ -41,7 +31,6 @@
         .forEach(part => personal.push(part));
     }
 
-    // Strip trailing digits/symbols so "Password123!" is still caught.
     const core = lower.replace(/[^a-z]+$/, '');
 
     return {

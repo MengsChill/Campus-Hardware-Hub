@@ -1,8 +1,3 @@
-/* ============================================================
-   Disputes (Module 5) – students see their own cases,
-   admins see every case and make decisions.
-   ============================================================ */
-
 const DISPUTE_STATUS = {
   open:      ['badge-orange', 'Open – awaiting admin'],
   resolved:  ['badge-blue',   'Resolved'],

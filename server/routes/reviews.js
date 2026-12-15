@@ -1,7 +1,3 @@
-/* ============================================================
-   Module 6 – Rating, Review & Feedback Management (RFM)
-   ============================================================ */
-
 const express = require('express');
 const { db } = require('../db');
 const {
@@ -38,7 +34,6 @@ const REVIEW_SELECT = `
   FROM reviews r JOIN users u ON u.id = r.reviewer_id
   LEFT JOIN loans l ON l.id = r.loan_id LEFT JOIN tools t ON t.id = l.tool_id`;
 
-/* ── Read ─────────────────────────────────────────── */
 router.get('/', requireAuth, handle(async (req, res) => {
   let rows, summary;
   if (req.query.userId) {
@@ -51,7 +46,6 @@ router.get('/', requireAuth, handle(async (req, res) => {
   res.json({ reviews: rows.map(r => serialize(r, req.user)), summary });
 }));
 
-/* ── Create / update (one per person or item per booking) ── */
 router.post('/', requireStudent, handle(async (req, res) => {
   const loan = await db.get(`SELECT l.*, t.name AS tool_name FROM loans l JOIN tools t ON t.id = l.tool_id WHERE l.id = ?`, Number(req.body?.loanId));
   if (!loan || ![loan.borrower_id, loan.owner_id].includes(req.user.id)) fail(404, 'Booking not found.');
@@ -81,7 +75,6 @@ router.post('/', requireStudent, handle(async (req, res) => {
       return existing ? 'Item review updated.' : 'Thanks for rating the item.';
     }
 
-    // Person reviews: Trust Point bonus follows the stars (recalculated on edit).
     const newBonus = bonusFor(rating);
     let reviewId;
     if (existing) {
@@ -103,7 +96,6 @@ router.post('/', requireStudent, handle(async (req, res) => {
   res.json({ message });
 }));
 
-/* ── Admin moderation ─────────────────────────────── */
 router.post('/:id/hide', requireAdmin, handle(async (req, res) => {
   const review = await db.get('SELECT * FROM reviews WHERE id = ? AND removed = 0', Number(req.params.id));
   if (!review) fail(404, 'Review not found.');

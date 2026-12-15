@@ -1,17 +1,3 @@
-/* ============================================================
-   Module 3 – Booking & Online Payment Management (LPM)
-   Module 4 – Handover Verification & Status Tracking (HST)
-
-   awaiting_payment → pending (paid; handover time/place negotiated)
-     → confirmed (4-digit PIN issued to the borrower)
-     → active (lender entered the PIN; rental fee released to lender)
-     → return_pending (borrower returned it with a condition photo)
-     → completed (lender inspected; deposit refunded)   or → disputed (Module 5)
-   Before handover either party may cancel → cancelled (full refund).
-   Declined requests/counter-offers → declined (full refund).
-   Admin/system can void a meetup that never happened → voided (full refund).
-   ============================================================ */
-
 const crypto  = require('node:crypto');
 const express = require('express');
 const { db } = require('../db');
@@ -52,7 +38,6 @@ function serializeLoan(row, viewer) {
   let myRole = 'admin';
   if (isBorrower)   myRole = 'borrower';
   else if (isOwner) myRole = 'lender';
-  // Contact details only once the booking is confirmed.
   const showContact = isAdmin || [...COMMITTED, 'completed'].includes(row.status);
   const party = prefix => ({
     id: row[prefix + '_id'],
@@ -121,7 +106,6 @@ function serializeLoan(row, viewer) {
   };
 }
 
-/** Serialize bookings, counting unread chat messages for all of them in one query. */
 async function serializeLoans(rows, viewer) {
   rows = rows.filter(Boolean);
   if (rows.length && viewer.role !== 'admin') {
@@ -135,12 +119,6 @@ async function serializeLoans(rows, viewer) {
 }
 const serializeOne = async (row, viewer) => (await serializeLoans([row], viewer))[0];
 
-/* ── Rules ────────────────────────────────────────── */
-/**
- * Why this student cannot take on another booking right now, or null if they can.
- * ignoreTrustFlag: when a lender confirms a booking that was already paid, the Trust Point
- * flag is not checked, because the flag only stops new borrowing.
- */
 async function borrowerBlockReason(borrowerId, { ignoreTrustFlag = false } = {}) {
   if (!ignoreTrustFlag) {
     const user = await db.get('SELECT flagged FROM users WHERE id = ?', borrowerId);
@@ -153,18 +131,11 @@ async function borrowerBlockReason(borrowerId, { ignoreTrustFlag = false } = {})
   return null;
 }
 
-
-/** A committed booking on this tool whose dates overlap [start, end). */
 async function findConflict(toolId, start, end, exceptId = 0) {
   return db.get(`SELECT id, start_date, end_date FROM loans WHERE tool_id = ? AND id != ? AND status IN (${sqlList(COMMITTED)})
                      AND start_date < ? AND end_date > ?`, toolId, exceptId, end, start);
 }
 
-/**
- * Update a booking. Pass `fromStatus` when changing its status: the update only happens if the
- * booking is still in that status, so two requests at the same moment (paying in two tabs,
- * paying while cancelling) cannot both succeed. The loser gets a 409 and its transaction rolls back.
- */
 async function setLoan(loanId, fields, fromStatus = null) {
   const sets = ["updated_at = now_text()"];
   const values = [];
@@ -205,11 +176,6 @@ function readHandover(body, startDate, errors) {
   return { time, location };
 }
 
-/**
- * Close a booking with a full refund. Used by cancel, decline and void.
- * Returns a sentence about the refund (or '' if nothing was paid),
- * which the caller adds to the end of its notification.
- */
 async function closeWithRefund(row, status, actorId, reason) {
   await setLoan(row.id, { status, cancelled_by: actorId, cancel_reason: reason, pin: null }, row.status);
   const refund = await refundAll(row, reason);
@@ -224,7 +190,6 @@ async function closeWithRefund(row, status, actorId, reason) {
   return ` ${rm(refund.amount)} has been refunded to the borrower.`;
 }
 
-/** Finish a returned booking: settle the deposit and apply Trust Point rules. */
 async function completeLoan(row, { deduction = 0, actorId = null, viaDispute = false } = {}) {
   await setLoan(row.id, { status: 'completed', completed_at: 'NOW', inspected_at: row.inspected_at || 'NOW' }, row.status);
   const held = await escrowBalance(row.id);
@@ -247,8 +212,6 @@ async function completeLoan(row, { deduction = 0, actorId = null, viaDispute = f
   return { refund, toLender };
 }
 
-/* ── Read ─────────────────────────────────────────── */
-// as=borrower | owner | all (admin);  status=open | history | action | overdue | <status>
 router.get('/', requireAuth, handle(async (req, res) => {
   const as = String(req.query.as || 'borrower');
   const where = [];
@@ -274,8 +237,6 @@ router.get('/', requireAuth, handle(async (req, res) => {
 }));
 
 router.get('/chat-contacts', requireStudent, handle(async (req, res) => {
-  // A lender only sees unpaid bookings here after a chat has started.
-  // $1 (instead of ?) is the signed-in user's id; it is used four times, so it is passed only once.
   const rows = await db.all(`
     SELECT l.id, l.status, t.name AS "itemName",
            p.id AS "peerId", p.full_name AS "peerName", p.avatar_path AS "peerAvatar",
@@ -318,7 +279,7 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   const row = await getLoanRow(req.params.id);
   if (!row || (req.user.role !== 'admin' && ![row.borrower_id, row.owner_id].includes(req.user.id))) fail(404, 'Booking not found.');
   const loan = await serializeOne(row, req.user);
-  loan.paymentWindowMinutes = config.PAYMENT_WINDOW_MINUTES;   // checkout shows a countdown
+  loan.paymentWindowMinutes = config.PAYMENT_WINDOW_MINUTES;
   loan.events = await db.all(`SELECT e.action, e.note, e.created_at AS "createdAt", u.full_name AS actor
                             FROM loan_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.loan_id = ? ORDER BY e.id`, row.id);
   loan.proposals = await db.all(`SELECT p.handover_time AS time, p.location, p.message, p.status, p.created_at AS "createdAt",
@@ -334,7 +295,6 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   res.json({ loan });
 }));
 
-/* ── Create: book + choose handover proposal ──────── */
 router.post('/', requireStudent, handle(async (req, res) => {
   const body = req.body || {};
   const toolId    = Number(body.toolId);
@@ -384,15 +344,10 @@ router.post('/', requireStudent, handle(async (req, res) => {
   res.status(201).json({ message: 'Booking created. Complete the payment to send it to the lender.', loan: await serializeOne(await getLoanRow(loanId), req.user) });
 }));
 
-/* ── Payment with Campus Credit ───────────────────── */
-// The borrower pays rental fee + deposit from their wallet into escrow.
 router.post('/:id/pay', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['borrower'], ['awaiting_payment']);
-  // A student who was flagged (or went overdue) after booking cannot finish paying.
   const blocked = await borrowerBlockReason(req.user.id);
   if (blocked) fail(409, blocked);
-  // The server enforces the payment window itself; the page's countdown is only a display,
-  // and the expiry job may not have run yet (it runs every few minutes, not while the server sleeps).
   const deadline = Date.parse(row.created_at.replace(' ', 'T') + 'Z') + config.PAYMENT_WINDOW_MINUTES * 60000;
   if (Date.now() > deadline) {
     await skipIfMovedOn(() => expireUnpaid(row));
@@ -401,9 +356,7 @@ router.post('/:id/pay', requireStudent, handle(async (req, res) => {
 
   const total = row.rental_total + row.deposit;
   const reference = await transaction(async () => {
-    // Mark the booking paid first: if it was already paid (e.g. a second tab), this stops here.
     await setLoan(row.id, { status: 'pending', awaiting: 'lender', paid_at: 'NOW' }, 'awaiting_payment');
-    // If the balance is too low this fails and the whole transaction is undone.
     await takeCredit(row.borrower_id, total);
     const txRef = await addTransaction(row.id, row.borrower_id, 'payment', total, 'PAY', { method: 'wallet' });
     await logEvent(row.id, req.user.id, 'paid', `${rm(total)} held in escrow`);
@@ -413,7 +366,6 @@ router.post('/:id/pay', requireStudent, handle(async (req, res) => {
   await respond(res, req, row.id, `Payment successful. ${rm(total)} is held safely in escrow until the handover.`, { reference });
 }));
 
-/* ── Lender / borrower negotiation ────────────────── */
 router.post('/:id/accept', requireStudent, handle(async (req, res) => {
   const { row, role } = await loadForAction(req, ['borrower', 'lender'], ['pending']);
   if (row.awaiting !== role) fail(409, 'Waiting for the other party to respond.');
@@ -430,7 +382,6 @@ router.post('/:id/accept', requireStudent, handle(async (req, res) => {
     await db.run("UPDATE handover_proposals SET status = 'accepted' WHERE loan_id = ? AND status = 'open'", row.id);
     await logEvent(row.id, req.user.id, 'confirmed', `Handover ${row.handover_time} at ${row.handover_location}`);
 
-    // Overlapping unconfirmed requests for the same item are declined and refunded.
     const overlapping = await db.all(`SELECT * FROM loans WHERE tool_id = ? AND id != ? AND status IN ('awaiting_payment', 'pending')
                                     AND start_date < ? AND end_date > ?`, row.tool_id, row.id, row.end_date, row.start_date);
     for (const other of overlapping) {
@@ -474,7 +425,6 @@ router.post('/:id/decline', requireStudent, handle(async (req, res) => {
   if (note) reason += ': ' + note;
 
   const refundText = await transaction(() => closeWithRefund(row, 'declined', req.user.id, reason));
-  // Tell the other person. The lender declining → tell the borrower, and the other way round.
   const target = role === 'lender' ? row.borrower_id : row.owner_id;
   const link = role === 'lender' ? 'my-loans.html' : 'requests.html';
   await notify(target, 'Booking declined', `${req.user.full_name} declined the booking for ${row.tool_name}.${note ? ' Note: ' + note : ''}${refundText}`, link);
@@ -488,7 +438,6 @@ router.post('/:id/cancel', requireStudent, handle(async (req, res) => {
   if (note) reason += ': ' + note;
 
   const refundText = await transaction(() => closeWithRefund(row, 'cancelled', req.user.id, reason));
-  // An unpaid booking was never shown to the lender, so there is nobody to tell.
   if (row.status !== 'awaiting_payment') {
     const target = role === 'lender' ? row.borrower_id : row.owner_id;
     const link = role === 'lender' ? 'my-loans.html' : 'requests.html';
@@ -497,7 +446,6 @@ router.post('/:id/cancel', requireStudent, handle(async (req, res) => {
   await respond(res, req, row.id, row.paid_at ? 'Booking cancelled. The payment has been fully refunded.' : 'Booking cancelled.');
 }));
 
-/* ── Handover PIN ─────────────────────────────────── */
 router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['lender'], ['confirmed']);
   if (row.pin_locked_until > now()) {
@@ -510,8 +458,6 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   const pin = String(req.body?.pin || '');
   const ok = /^\d{4}$/.test(pin) && crypto.timingSafeEqual(Buffer.from(pin), Buffer.from(row.pin));
   if (!ok) {
-    // Count the wrong try inside the database (not row.pin_attempts + 1), so several guesses sent
-    // at the same moment all count towards the limit. Same idea as adjustTrust in helpers.js.
     const { pin_attempts: attempts } = await db.get('UPDATE loans SET pin_attempts = pin_attempts + 1 WHERE id = ? RETURNING pin_attempts', row.id);
     if (attempts >= config.PIN_MAX_ATTEMPTS) {
       await setLoan(row.id, { pin_attempts: 0, pin_locked_until: now() + config.PIN_LOCK_MINUTES * 60000 });
@@ -534,7 +480,6 @@ router.post('/:id/verify-pin', requireStudent, handle(async (req, res) => {
   await respond(res, req, row.id, `PIN verified – handover complete. ${rm(row.rental_total)} has been released to you.`);
 }));
 
-/* ── Return & inspection ──────────────────────────── */
 router.post('/:id/return', requireStudent, handle(async (req, res) => {
   const { row } = await loadForAction(req, ['borrower'], ['active']);
   if (!req.body?.photo) fail(400, 'Upload a photo showing the condition of the item.', { photo: 'A condition photo is required.' });
@@ -558,7 +503,6 @@ router.post('/:id/inspect', requireStudent, handle(async (req, res) => {
   await respond(res, req, row.id, 'Return confirmed. The deposit has been refunded and the booking is complete.');
 }));
 
-/* ── Admin: void a meetup that did not take place ─── */
 router.post('/:id/void', requireAdmin, handle(async (req, res) => {
   const row = await getLoanRow(req.params.id);
   if (!row) fail(404, 'Booking not found.');
@@ -572,7 +516,6 @@ router.post('/:id/void', requireAdmin, handle(async (req, res) => {
   res.json({ message: 'Handover voided and the borrower fully refunded. The record stays in the transaction history.' });
 }));
 
-/* ── In-web chat ──────────────────────────────────── */
 async function chatLoan(req) {
   const row = await db.get(`SELECT id, borrower_id, owner_id, status, paid_at, handed_over_at, returned_at
                           FROM loans WHERE id = ?`, Number(req.params.id));
@@ -622,7 +565,6 @@ router.post('/:id/messages/read', requireStudent, handle(async (req, res) => {
   const message = await db.get('SELECT id FROM messages WHERE loan_id = ? AND id = ?', loan.id, throughId);
   if (!message) fail(400, 'Choose a message from this chat.');
 
-  // Only acknowledge the other person's messages, up to the one shown on screen.
   await db.run(`UPDATE messages SET read_at = now_text()
                WHERE loan_id = ? AND id <= ? AND sender_id != ? AND read_at IS NULL`, loan.id, throughId, req.user.id);
   const unread = await count('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id != ? AND read_at IS NULL', loan.id, req.user.id);
@@ -635,7 +577,6 @@ router.post('/:id/messages', requireStudent, handle(async (req, res) => {
   const body = cleanMultiline(req.body?.body, 1000);
   if (!body) fail(400, 'Type a message first.');
   const id = await db.insert('INSERT INTO messages (loan_id, sender_id, body) VALUES (?, ?, ?)', row.id, req.user.id, body);
-  // Notify at most once per conversation until the other person opens it.
   const other = req.user.id === row.borrower_id ? row.owner_id : row.borrower_id;
   const unreadBefore = await count('SELECT COUNT(*) AS n FROM messages WHERE loan_id = ? AND sender_id = ? AND read_at IS NULL AND id != ?', row.id, req.user.id, id);
   if (!unreadBefore) {
@@ -645,8 +586,6 @@ router.post('/:id/messages', requireStudent, handle(async (req, res) => {
   res.status(201).json({ id });
 }));
 
-/* ── Background jobs ──────────────────────────────── */
-/** Cancel an unpaid booking whose payment window has passed (no-op if it was paid meanwhile). */
 async function expireUnpaid(row) {
   await transaction(async () => {
     await setLoan(row.id, { status: 'cancelled', cancel_reason: 'Payment not completed in time' }, 'awaiting_payment');
@@ -654,29 +593,25 @@ async function expireUnpaid(row) {
   });
 }
 
-/** Run one job step; if a user changed that booking at the same moment (409), skip it. */
 async function skipIfMovedOn(fn) {
   try { return await fn(); }
   catch (err) { if (err.status === 409) return null; throw err; }
 }
 
 async function runJobs() {
-  // Unpaid bookings expire.
   const cutoff = sqlTime(Date.now() - config.PAYMENT_WINDOW_MINUTES * 60000);
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'awaiting_payment' AND l.created_at < ?`, cutoff)) {
     await skipIfMovedOn(() => expireUnpaid(row));
   }
 
-  // Confirmed meetups that never happened are voided and refunded.
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'confirmed' AND l.start_date < ?`, addDays(today(), -config.AUTO_VOID_AFTER_DAYS))) {
     const refundText = await skipIfMovedOn(() => transaction(() => closeWithRefund(row, 'voided', null, 'Handover did not take place')));
-    if (refundText === null) continue;   // someone changed this booking at the same moment
+    if (refundText === null) continue;
     const text = `No handover was recorded for ${row.tool_name} by ${addDays(row.start_date, config.AUTO_VOID_AFTER_DAYS)}.${refundText}`;
     await notify(row.borrower_id, 'Handover voided automatically', text, 'history.html');
     await notify(row.owner_id, 'Handover voided automatically', text, 'history.html');
   }
 
-  // Returns the lender never inspected are completed (deposit back to borrower).
   const inspectCutoff = sqlTime(Date.now() - config.AUTO_COMPLETE_INSPECTION_DAYS * 86400000);
   for (const row of await db.all(`${LOAN_SELECT} WHERE l.status = 'return_pending' AND l.returned_at < ?`, inspectCutoff)) {
     const result = await skipIfMovedOn(() => transaction(() => completeLoan(row)));
@@ -685,7 +620,6 @@ async function runJobs() {
     await notify(row.owner_id, 'Booking completed automatically', `${row.tool_name} was not inspected within ${config.AUTO_COMPLETE_INSPECTION_DAYS} days, so the deposit was refunded to the borrower.`, 'history.html');
   }
 
-  // Due-date reminders (once each).
   const remindOnce = async (row, action, title, body) => {
     if (await db.get('SELECT 1 FROM loan_events WHERE loan_id = ? AND action = ?', row.id, action)) return;
     await logEvent(row.id, null, action);

@@ -1,8 +1,3 @@
-/* ============================================================
-   Shared server helpers: sessions, guards, notifications,
-   Trust Points, escrow ledger, image uploads, dates.
-   ============================================================ */
-
 const crypto = require('node:crypto');
 const { db } = require('./db');
 const config = require('./config');
@@ -24,13 +19,11 @@ const CATEGORIES = {
 };
 const CONDITIONS = { new: 'Like new', good: 'Good', fair: 'Fair', worn: 'Worn' };
 
-// Booking status groups
-const COMMITTED = ['confirmed', 'active', 'return_pending', 'disputed'];          // dates are blocked for others
-const OPEN      = ['awaiting_payment', 'pending', ...COMMITTED];                  // not finished yet
+const COMMITTED = ['confirmed', 'active', 'return_pending', 'disputed'];
+const OPEN      = ['awaiting_payment', 'pending', ...COMMITTED];
 const FINAL     = ['completed', 'cancelled', 'declined', 'voided'];
 const sqlList   = list => list.map(s => `'${s}'`).join(',');
 
-/* ── Small utilities ──────────────────────────────── */
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 const now    = () => Date.now();
 const normalizeEmail = value => String(value || '').trim().toLowerCase();
@@ -38,13 +31,11 @@ const cleanText = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' '
 const cleanMultiline = (value, max) => String(value ?? '').trim().replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, max);
 const ref = prefix => `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 const rm = sen => `RM ${(sen / 100).toFixed(2)}`;
-/** plural(1, 'day') → '1 day', plural(3, 'day') → '3 days'. */
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** A moment (default: now) in the database's UTC text format 'YYYY-MM-DD HH:MM:SS'. */
 const sqlTime = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 const imageUrl = relPath => (relPath ? '/uploads/' + relPath : null);
 
-const today = () => new Date().toLocaleDateString('en-CA');          // YYYY-MM-DD, server local time
+const today = () => new Date().toLocaleDateString('en-CA');
 function addDays(dateStr, days) {
   const d = new Date(dateStr + 'T00:00:00');
   d.setDate(d.getDate() + days);
@@ -59,15 +50,11 @@ const isDateTimeStr = value => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(value) 
 class HttpError extends Error {
   constructor(status, message, fields) { super(message); this.status = status; this.fields = fields; }
 }
-/** Stop the request with an error message, e.g. fail(404, 'Booking not found.'). */
 const fail = (status, message, fields) => { throw new HttpError(status, message, fields); };
-/** Wrap an async route so any error (including fail()) goes to the error handler in server.js. */
 const handle = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-/** Run several statements atomically (fn is async; its queries join the transaction). */
 const transaction = fn => db.transaction(fn);
 
-/** Run a `SELECT COUNT(*) AS n …` (or any query returning a column named n) and return n. */
 const count = async (sql, ...params) => (await db.get(sql, ...params)).n;
 
 async function ratingSummary(where, param) {
@@ -94,12 +81,9 @@ function publicUser(row) {
 }
 
 function canRateInChat(loan) {
-  // Payment and pickup must both have happened, and the return must be settled.
   return loan.status === 'completed' && !!loan.paid_at && !!loan.handed_over_at && !!loan.returned_at;
 }
 
-/* ── Sessions ─────────────────────────────────────── */
-// The site checks its notification count every 30 seconds while visible.
 const ONLINE_FOR = 75_000;
 const lastActive = new Map();
 
@@ -123,13 +107,11 @@ async function createSession(res, userId, remember) {
   });
 }
 
-/** The signed-in user for this request (or null). Looked up once, then remembered on req. */
 async function getSessionUser(req) {
   if (req._user !== undefined) return req._user;
   const token = req.cookies[SESSION_COOKIE];
   req._user = null;
   if (token) {
-    // Only the token's hash is stored, so a leaked database cannot be used to sign in.
     const user = await db.get(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
                                WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`, sha256(token), now());
     if (user) req._user = user;
@@ -152,7 +134,6 @@ function requireStudent(req, res, next) {
   requireAuth(req, res, () => (req.user.role === 'student' ? next() : res.status(403).json({ error: 'Only student accounts can borrow or lend hardware.' })));
 }
 
-/* ── Notifications & history ──────────────────────── */
 async function notify(userId, title, body, link = null) {
   await db.run('INSERT INTO notifications (user_id, title, body, link) VALUES (?, ?, ?, ?)', userId, title, body, link);
 }
@@ -165,11 +146,8 @@ async function logEvent(loanId, actorId, action, note = null) {
   await db.run('INSERT INTO loan_events (loan_id, actor_id, action, note) VALUES (?, ?, ?, ?)', loanId, actorId, action, note);
 }
 
-/* ── Trust Points ─────────────────────────────────── */
-/** Change a user's Trust Points, record why, and flag the account if it drops too low. */
 async function adjustTrust(userId, delta, reason, refType = null, refId = null) {
   if (!delta) return;
-  // Add in one statement (not read-then-write), so two changes at the same moment both count.
   const user = await db.get(`UPDATE users SET trust_points = trust_points + ? WHERE id = ? AND role = 'student'
                              RETURNING trust_points, flagged, full_name`, delta, userId);
   if (!user) return;
@@ -183,7 +161,6 @@ async function adjustTrust(userId, delta, reason, refType = null, refId = null) 
   }
 }
 
-/* ── Escrow ledger ────────────────────────────────── */
 async function addTransaction(loanId, userId, type, amount, prefix, extra = {}) {
   if (amount <= 0) return null;
   const reference = ref(prefix);
@@ -192,7 +169,6 @@ async function addTransaction(loanId, userId, type, amount, prefix, extra = {}) 
   return reference;
 }
 
-/** Money still held in escrow for a booking (sen). */
 async function escrowBalance(loanId) {
   const row = await db.get(`SELECT
       COALESCE(SUM(CASE WHEN type = 'payment' THEN amount END), 0) AS paid_in,
@@ -201,13 +177,11 @@ async function escrowBalance(loanId) {
   return row.paid_in - row.paid_out;
 }
 
-/** Refund everything still held for a booking to the borrower. */
 async function refundAll(loan, note) {
   const amount = await escrowBalance(loan.id);
   return amount > 0 ? { amount, reference: await addTransaction(loan.id, loan.borrower_id, 'refund', amount, 'RFD', { note }) } : null;
 }
 
-/* ── Image uploads ────────────────────────────────── */
 const SIGNATURES = {
   jpg:  buf => buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF,
   png:  buf => buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])),

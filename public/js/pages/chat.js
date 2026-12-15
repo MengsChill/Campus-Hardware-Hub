@@ -1,6 +1,5 @@
 import { mountBookingChat } from '../chat.js';
 
-// Contacts are people you have a booking with. Each booking keeps its own chat.
 App.ready(async () => {
   const inbox = document.getElementById('chatInbox');
   const contactsList = document.getElementById('chatContacts');

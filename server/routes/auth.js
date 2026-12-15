@@ -1,8 +1,3 @@
-/* ============================================================
-   Auth routes: register, login (with lockout), logout, current user,
-   and forgot password (email + campus ID + phone must all match).
-   ============================================================ */
-
 const crypto  = require('node:crypto');
 const express = require('express');
 const bcrypt  = require('bcryptjs');
@@ -19,13 +14,11 @@ const router = express.Router();
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_MINUTES  = 15;
 
-// Used when the email doesn't exist so failed logins take the same time.
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
 
 async function getAttempts(email) {
   const row = await db.get('SELECT * FROM login_attempts WHERE email = ?', email);
   if (!row) return { failed_count: 0, locked_until: 0 };
-  // Forget old failures once the lockout window has passed.
   if (row.locked_until <= now() && now() - row.last_failed_at > LOCKOUT_MINUTES * 60 * 1000) {
     return { failed_count: 0, locked_until: 0 };
   }
@@ -52,7 +45,6 @@ function lockoutMessage(lockedUntil) {
   return `Too many failed attempts. This account is locked for ${plural(minutes, 'more minute')}.`;
 }
 
-/* ── Admin secret-code attempts (rate limited per IP) ── */
 async function adminCodeLocked(key) {
   const row = await db.get('SELECT * FROM admin_code_attempts WHERE key = ?', key);
   return row && row.locked_until > now() ? row.locked_until : 0;
@@ -73,7 +65,6 @@ function secretCodeMatches(code) {
   return crypto.timingSafeEqual(a, b);
 }
 
-/* ── Register (student, or admin with the secret code) ── */
 router.post('/register', handle(async (req, res) => {
   const body = req.body || {};
   const role       = body.role === 'admin' ? 'admin' : 'student';
@@ -84,7 +75,6 @@ router.post('/register', handle(async (req, res) => {
   const department = role === 'admin' ? 'admin' : String(body.department || '');
   const password   = String(body.password || '');
 
-  // The secret code is checked first so a locked-out client learns nothing else.
   if (role === 'admin') {
     const key = 'ip:' + (req.ip || 'unknown');
     const lockedUntil = await adminCodeLocked(key);
@@ -131,7 +121,6 @@ router.post('/register', handle(async (req, res) => {
   res.status(201).json({ message: 'Account created. You can now sign in.' });
 }));
 
-/* ── Login / logout / me ──────────────────────────── */
 router.post('/login', handle(async (req, res) => {
   const email    = normalizeEmail(req.body?.email);
   const password = String(req.body?.password || '');
@@ -148,7 +137,6 @@ router.post('/login', handle(async (req, res) => {
   const ok   = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
 
   if (!user || !ok) {
-    // Same response whether the email exists or not (no account enumeration).
     const result = await recordFailedLogin(email);
     if (result.lockedUntil) {
       return res.status(423).json({ error: lockoutMessage(result.lockedUntil), locked: true });
@@ -183,10 +171,6 @@ router.get('/me', handle(async (req, res) => {
   res.json({ user: publicUser(user) });
 }));
 
-/* ── Forgot password ──────────────────────────────── */
-// The user proves who they are with three details from registration: email, campus ID
-// and phone. Wrong details count as failed sign-ins, so the same 5-try lockout stops guessing,
-// and the error never says which detail was wrong (so it does not reveal who has an account).
 router.post('/reset', handle(async (req, res) => {
   const email    = FieldRules.normalizeEmail(req.body?.email);
   const campusId = FieldRules.normalizeId(req.body?.campusId);
@@ -224,7 +208,7 @@ router.post('/reset', handle(async (req, res) => {
   }
 
   await db.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(password, BCRYPT_ROUNDS), user.id);
-  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);       // sign out everywhere
+  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
   await db.run('DELETE FROM login_attempts WHERE email = ?', email);
   await notify(user.id, 'Password changed', 'Your password was reset with Forgot password. If this was not you, contact the system admin.', 'profile.html');
   res.json({ message: 'Password updated. Sign in with your new password.' });

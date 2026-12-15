@@ -1,9 +1,3 @@
-/* ============================================================
-   Contact admin: students send a question (support ticket),
-   an admin writes one reply and the ticket is marked resolved.
-   Visitors on the sign-in page can also send one (/guest).
-   ============================================================ */
-
 const express = require('express');
 const { db } = require('../db');
 const { cleanText, cleanMultiline, normalizeEmail, fail, handle, requireAuth, requireStudent, requireAdmin } = require('../helpers');
@@ -14,14 +8,13 @@ const SUBJECT_MAX = 100;
 const MESSAGE_MAX = 2000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Sign-in page messages need no account, so limit how many one address can send.
 const GUEST_LIMIT = 5;
 const GUEST_WINDOW_MS = 60 * 60 * 1000;
-const guestSends = new Map();   // ip → send times (ms)
+const guestSends = new Map();
 
 function guestAllowed(ip) {
   const cutoff = Date.now() - GUEST_WINDOW_MS;
-  for (const [key, times] of guestSends) {   // forget old entries so the map stays small
+  for (const [key, times] of guestSends) {
     const recent = times.filter(t => t > cutoff);
     if (recent.length) guestSends.set(key, recent); else guestSends.delete(key);
   }
@@ -58,7 +51,6 @@ function readQuestion(body, fields) {
   return { subject, message };
 }
 
-// Students see their own tickets; admins see everyone's (open ones first).
 router.get('/', requireAuth, handle(async (req, res) => {
   if (req.user.role === 'admin') {
     const rows = await db.all(`
@@ -80,9 +72,6 @@ router.post('/', requireStudent, handle(async (req, res) => {
   res.status(201).json({ message: 'Your question has been sent to the admin.', id });
 }));
 
-// From the sign-in page. If the email belongs to an account, the reply also shows on
-// that account's Contact Admin page. The answer is the same either way, so this
-// can't be used to find out which emails are registered.
 router.post('/guest', handle(async (req, res) => {
   const fields = {};
   const name = cleanText(req.body?.name, 80);

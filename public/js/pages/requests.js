@@ -1,7 +1,3 @@
-/* ============================================================
-   Lending Requests – bookings for the hardware you listed (lender side)
-   ============================================================ */
-
 App.ready(async () => {
   const list = document.getElementById('requestList');
   const tabs = document.getElementById('requestTabs');
@@ -31,7 +27,7 @@ App.ready(async () => {
     list.innerHTML = App.loading('Loading bookings…');
     try {
       const { loans: data } = await App.api('/api/loans?as=owner');
-      loans = data.filter(l => l.status !== 'awaiting_payment');   // unpaid bookings are not shown to lenders
+      loans = data.filter(l => l.status !== 'awaiting_payment');
       render();
     } catch (err) { list.innerHTML = App.emptyState(err.message); }
   }

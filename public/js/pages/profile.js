@@ -1,7 +1,3 @@
-/* ============================================================
-   My Profile (Module 1) – details, Trust Points, password, deactivate
-   ============================================================ */
-
 const PROGRAMMES = FieldRules.PROGRAMMES;
 
 App.ready(async user => {
@@ -32,7 +28,6 @@ App.ready(async user => {
     if (!isStudent) { panel.hidden = true; return; }
     const u = profile.user, r = profile.trustRules;
     const pct = Math.max(0, Math.min(100, u.trustPoints / 1.5));
-    // Colour of the score: red when flagged, orange when getting low, green otherwise.
     let level = 'good', colour = '#16A34A';
     if (u.trustPoints < 80)          { level = 'warn'; colour = '#D97706'; }
     if (u.trustPoints < r.flagBelow) { level = 'bad';  colour = '#DC2626'; }
@@ -62,7 +57,6 @@ App.ready(async user => {
     }).catch(() => {});
   }
 
-  // Profile photo: saved as soon as a photo is picked, removed only after the user confirms.
   const pickBtn = document.getElementById('avatarPickBtn');
   const removeBtn = document.getElementById('avatarRemoveBtn');
   let savedAvatar = profile.user.avatar;
@@ -76,15 +70,15 @@ App.ready(async user => {
     onChange: async data => {
       try {
         const res = data
-          ? await App.api('/api/me/avatar', { image: data })        // upload or replace
-          : await App.api('/api/me/avatar', {}, 'DELETE');         // remove
+          ? await App.api('/api/me/avatar', { image: data })
+          : await App.api('/api/me/avatar', {}, 'DELETE');
         savedAvatar = res.user.avatar;
         App.updateUser(res.user);
         showToast(res.message, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
-      avatarBox.setCurrent(savedAvatar);  // show what the server actually has
+      avatarBox.setCurrent(savedAvatar);
     },
   });
 
@@ -98,7 +92,6 @@ App.ready(async user => {
     if (ok) avatarBox.clear();
   });
 
-  // Personal details
   const form = document.getElementById('profileForm');
   const f = id => form.querySelector(id);
   f('#pName').value = profile.user.fullName;
@@ -108,7 +101,6 @@ App.ready(async user => {
   const dept = f('#pDepartment');
   if (isStudent) dept.innerHTML = Object.entries(PROGRAMMES).map(([k, v]) => `<option value="${k}" ${k === profile.user.department ? 'selected' : ''}>${esc(v)}</option>`).join('');
   else { dept.innerHTML = '<option>Administration</option>'; dept.disabled = true; }
-  // Same rules as the server (js/field-rules.js).
   const PROFILE_CHECKS = {
     pName:       () => FieldRules.fullName(f('#pName').value),
     pPhone:      () => FieldRules.phone(f('#pPhone').value),
@@ -143,7 +135,6 @@ App.ready(async user => {
     });
   });
 
-  // Password
   const pwForm = document.getElementById('passwordForm');
   bindPasswordFeedback(document.getElementById('newPassword'), () => ({ email: profile.user.email, fullName: f('#pName').value }));
   bindCapsLockWarnings();
@@ -169,10 +160,9 @@ App.ready(async user => {
     });
   });
 
-  // Deactivate account
   document.getElementById('deactivateBtn').addEventListener('click', async () => {
     let blockers = [];
-    try { ({ blockers } = await App.api('/api/me/deactivation-check')); } catch { /* server re-checks */ }
+    try { ({ blockers } = await App.api('/api/me/deactivation-check')); } catch { }
     const m = App.modal({
       title: 'Deactivate account',
       body: blockers.length

@@ -1,13 +1,3 @@
-/* ============================================================
-   Photo storage
-
-   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set → Supabase Storage
-     (a private bucket; the server fetches photos for signed-in users).
-   Otherwise → the local uploads/ folder.
-
-   Paths look like "tools/3f2a….jpg" either way and are served at /uploads/<path>.
-   ============================================================ */
-
 const path = require('node:path');
 const fs   = require('node:fs');
 
@@ -25,7 +15,6 @@ const api = (route, options = {}) => fetch(`${SUPABASE_URL}/storage/v1/${route}`
   headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY, ...options.headers },
 });
 
-/** Make sure the private bucket exists (run once at start-up). */
 async function setup() {
   if (!remote) return fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   const res = await api('bucket', {
@@ -54,7 +43,6 @@ async function save(relPath, buffer) {
   if (!res.ok) throw new Error(`Photo upload failed (${res.status}): ${await res.text()}`);
 }
 
-/** Delete in the background; a leftover file is harmless. */
 function remove(relPath) {
   if (!relPath || !SAFE_PATH.test(relPath)) return;
   if (!remote) {
@@ -65,7 +53,6 @@ function remove(relPath) {
     .catch(err => console.error('[storage] delete failed:', err.message));
 }
 
-/** Express handler for GET /uploads/<path> (mounted behind the sign-in check). */
 async function serve(req, res, next) {
   const relPath = req.path.replace(/^\/+/, '');
   if (!SAFE_PATH.test(relPath)) return res.status(404).end();

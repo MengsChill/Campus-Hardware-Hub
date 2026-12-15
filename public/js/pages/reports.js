@@ -1,7 +1,3 @@
-/* ============================================================
-   Admin – Reports
-   ============================================================ */
-
 App.ready(async () => {
   const { esc } = App;
   let data;
@@ -23,7 +19,6 @@ App.ready(async () => {
     stat('red',    t.openDisputes, 'Open disputes', `${data.disputes.filter(d => d.status !== 'open').reduce((n, d) => n + d.n, 0)} decided`),
   ].join('');
 
-  // Escrow & payments (simulated gateway)
   const fin = [
     ['Collected from borrowers', f.collected, 'in'],
     ['Rental fees released to lenders', f.feesReleased, 'out'],
@@ -36,7 +31,6 @@ App.ready(async () => {
       <li class="held"><div><strong>Currently held in escrow</strong><small>Paid but not yet released or refunded</small></div><span>${App.money(f.held)}</span></li>
     </ul>`;
 
-  // Bookings per month (single series → no legend; the card title names it)
   const maxMonth = Math.max(1, ...data.monthly.map(m => m.count));
   const monthName = m => new Date(m + '-01T00:00:00').toLocaleDateString('en-MY', { month: 'short', year: '2-digit' });
   document.getElementById('monthlyChart').innerHTML = `

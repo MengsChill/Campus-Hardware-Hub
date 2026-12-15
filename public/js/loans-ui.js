@@ -1,9 +1,3 @@
-/* ============================================================
-   Shared booking UI: booking cards and every workflow action
-   (pay, accept, counter-offer, decline, cancel, PIN handover,
-   return, inspection, dispute, review, chat, receipt).
-   ============================================================ */
-
 function loanCard(loan) {
   const { esc } = App;
   const asLender = loan.viewerRole === 'lender';
@@ -51,7 +45,6 @@ function loanCard(loan) {
 
   const showHandover = ['awaiting_payment', 'pending', 'confirmed'].includes(loan.status);
 
-  // Red border for problems, blue highlight when the viewer has something to do.
   let cardClass = '';
   if (loan.status === 'overdue' || loan.status === 'disputed') cardClass = 'overdue';
   else if (myTurn && !isAdmin) cardClass = 'highlight';
@@ -93,7 +86,6 @@ function loanCard(loan) {
     </article>`;
 }
 
-/** Phone and email of the other party, one row each, as plain text. */
 function contactRows(person) {
   const { esc } = App;
   return [
@@ -102,7 +94,6 @@ function contactRows(person) {
   ].join('');
 }
 
-/** Wire the action buttons of every booking card inside root. */
 function bindLoanActions(root, getLoans, reload) {
   root.addEventListener('click', async e => {
     const btn = e.target.closest('[data-act]');
@@ -118,11 +109,6 @@ function bindLoanActions(root, getLoans, reload) {
   });
 }
 
-/**
- * Send one booking action (accept, cancel, return…) to the server and show the result.
- * Returns true when the list should be reloaded.
- * fieldIds (optional) maps the server's field names to input ids, so errors appear under the inputs.
- */
 async function postLoanAction(loan, action, body = {}, fieldIds = null) {
   try {
     const res = await App.api(`/api/loans/${loan.id}/${action}`, body);
@@ -134,11 +120,10 @@ async function postLoanAction(loan, action, body = {}, fieldIds = null) {
       return false;
     }
     showToast(err.message, 'error');
-    return err.status === 409;   // 409 = the booking changed elsewhere, so reload to show it
+    return err.status === 409;
   }
 }
 
-/** Modal with a form; resolves true when the submit handler succeeds. */
 function formModal({ title, body, submitText, danger, onSubmit }) {
   return new Promise(resolve => {
     let done = false;
@@ -212,7 +197,7 @@ const LOAN_ACTIONS = {
       message: `Decline this booking for ${loan.tool.name}? The borrower gets a full refund of ${App.money(loan.cost.escrow)}.`,
       input: { label: 'Reason', placeholder: 'e.g. I need it myself that week.' },
     });
-    if (note === null) return false;   // dialog closed
+    if (note === null) return false;
     return postLoanAction(loan, 'decline', { note });
   },
 
@@ -222,7 +207,7 @@ const LOAN_ACTIONS = {
       message: loan.cost.escrow ? `Cancel this booking? ${App.money(loan.cost.escrow)} will be fully refunded to the borrower and the booking stays in the history.` : 'Cancel this booking?',
       input: { label: 'Reason', placeholder: 'e.g. Plans changed' },
     });
-    if (reason === null) return false;   // dialog closed
+    if (reason === null) return false;
     return postLoanAction(loan, 'cancel', { reason });
   },
 
@@ -357,7 +342,6 @@ const LOAN_ACTIONS = {
     const asBorrower = loan.viewerRole === 'borrower';
     const other = asBorrower ? loan.owner : loan.borrower;
     const mine = type => detail.myReviews.find(r => r.targetType === type);
-    // createdAt is a UTC database time; reviews can be edited for reviewEditDays after it.
     const editableUntil = r => new Date(Date.parse(r.createdAt.replace(' ', 'T') + 'Z') + detail.reviewEditDays * 86400000);
     const section = (type, label) => {
       const r = mine(type);
@@ -391,7 +375,6 @@ const LOAN_ACTIONS = {
   },
 };
 
-// Star pickers and PIN boxes inside any modal.
 document.addEventListener('click', e => {
   const star = e.target.closest('[data-star]');
   if (!star) return;

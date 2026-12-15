@@ -1,7 +1,3 @@
-/* ============================================================
-   Campus Hardware Lending System – Dashboard (live data)
-   ============================================================ */
-
 const ACTIVITY_VERBS = {
   requested:        'booked',
   paid:             'paid for',
@@ -29,7 +25,6 @@ App.ready(async user => {
   const isAdmin = data.role === 'admin';
   const firstName = user.fullName.split(/\s+/)[0];
 
-  /* Welcome banner */
   if (isAdmin) document.querySelector('.welcome-text h1').textContent = 'Admin dashboard';
   else document.getElementById('welcomeName').textContent = firstName;
   document.getElementById('dashboardDate').textContent = new Intl.DateTimeFormat('en-MY', {
@@ -50,7 +45,6 @@ App.ready(async user => {
       `<div class="notice danger"><div><strong>Borrowing is paused</strong>${esc(data.blocked)} <a href="my-loans.html" style="font-weight:700;text-decoration:underline;">Go to My Bookings</a></div></div>`);
   }
 
-  /* Stats */
   const s = data.stats;
   const stat = (value, label, detail, href, alert = false) => `
     <a href="${href}" class="stat-card ${alert ? 'alert' : ''}">
@@ -70,7 +64,6 @@ App.ready(async user => {
     stat(s.listings, 'My listings', `${App.money(s.earnings)} earned so far`, 'my-tools.html'),
   ].join('');
 
-  /* Main card + side card */
   const actionItem = (loan, href, line) => `
     <a href="${href}" class="action-item">
       <div class="thumb">${App.toolImage(loan.tool.image, { small: true })}</div>
@@ -118,7 +111,6 @@ App.ready(async user => {
       : App.emptyState('Nothing to do. Bookings for your hardware will show up here.')) + dueSoon;
   }
 
-  /* Latest tools */
   const tools = document.getElementById('latestTools');
   document.getElementById('latestToolsTitle').innerHTML = isAdmin
     ? 'Recently listed hardware'
@@ -129,7 +121,6 @@ App.ready(async user => {
         isAdmin ? '' : '<a href="my-tools.html?new=1" class="btn-primary">List Hardware</a>')}</div>`;
   bindToolTiles(tools, () => location.reload());
 
-  /* Activity */
   document.getElementById('activityFeed').innerHTML = data.activity.length
     ? data.activity.map(a => {
         const who = a.actor === user.fullName ? 'You' : (a.actor || 'System');

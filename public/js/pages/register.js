@@ -1,7 +1,3 @@
-/* ============================================================
-   Campus Hardware Lending System – Register Page JS
-   ============================================================ */
-
 let currentRole = 'student';
 
 const STUDENT = {
@@ -28,7 +24,6 @@ const STUDENT = {
     <option value="others">Others</option>`,
 };
 
-/* ── Account type ─────────────────────────────────── */
 function switchRole(btn) {
   currentRole = btn.dataset.role;
   document.querySelectorAll('.role-tab').forEach(tab => {
@@ -50,8 +45,6 @@ function switchRole(btn) {
   if (isAdmin) document.getElementById('secretCode').focus();
 }
 
-/* ── Field Validation ─────────────────────────────── */
-// Shared with the server (js/field-rules.js), so both sides apply the same rules.
 const getValue = id => document.getElementById(id).value;
 
 const VALIDATORS = {
@@ -94,7 +87,6 @@ function validateAll() {
   return invalid.length === 0;
 }
 
-/* ── Register Submit ──────────────────────────────── */
 async function handleRegister(e) {
   e.preventDefault();
   showAlert('registerAlert', '');
@@ -118,7 +110,6 @@ async function handleRegister(e) {
     });
 
     if (!ok) {
-      // Map server field names onto the form's input ids.
       const fieldMap = { password: 'newPassword' };
       const fields = data.fields || {};
       Object.entries(fields).forEach(([name, msg]) => setError(fieldMap[name] || name, msg));
@@ -137,24 +128,19 @@ async function handleRegister(e) {
   }
 }
 
-/* ── Live Validation ──────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('department').innerHTML = STUDENT.deptOptions;
 
   const refreshPassword = bindPasswordFeedback(document.getElementById('newPassword'), passwordContext);
 
-  // Validate on blur; once a field shows an error, re-check it while typing.
   ['fullName', 'email', 'phone', 'campusId', 'newPassword', 'confirmPassword'].forEach(id => {
     const input = document.getElementById(id);
-    // Password rules are only shown after "Create Account" is clicked.
     if (id !== 'newPassword') input.addEventListener('blur', () => { if (input.value) validateField(id); });
     input.addEventListener('input', () => { if (input.classList.contains('invalid')) validateField(id); });
   });
 
-  // Name/email feed the "doesn't contain personal info" password rule.
   ['fullName', 'email'].forEach(id => document.getElementById(id).addEventListener('input', refreshPassword));
 
-  // Student/Staff IDs are stored in capitals; show them that way as people type.
   document.getElementById('campusId').addEventListener('input', e => {
     const pos = e.target.selectionStart;
     e.target.value = e.target.value.toUpperCase();

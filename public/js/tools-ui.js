@@ -1,8 +1,3 @@
-/* ============================================================
-   Shared listing UI: catalog cards and the listing-detail modal
-   (photos, specs, reviews and the booking form → checkout).
-   ============================================================ */
-
 function toolTile(tool) {
   const { esc } = App;
   return `

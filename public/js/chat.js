@@ -1,4 +1,3 @@
-/* The booking card and the Chat page share the same conversation UI. */
 function chatBody(App) {
   return `
       <div class="chat-presence" role="status" hidden>
@@ -42,7 +41,6 @@ export function openBookingChat(App, loanId, title, toast) {
   stop = bindBookingChat(App, chat.el, loanId, toast);
 }
 
-/** Draw the chat inside root. Returns a function that stops its polling. */
 export function mountBookingChat(App, root, loanId, toast, onRead) {
   root.innerHTML = `
     <div class="chat-thread-body">${chatBody(App)}</div>
@@ -119,7 +117,6 @@ function bindBookingChat(App, root, loanId, toast, onRead) {
       </div>`;
   }
 
-  // A message is acknowledged only once the chat is visible and scrolled to the latest messages.
   async function markMessagesRead() {
     if (App.user.role === 'admin' || document.hidden || !root.isConnected ||
         markingRead || !nearBottom() || lastMessageId <= lastAcknowledgedId) return;
@@ -131,7 +128,6 @@ function bindBookingChat(App, root, loanId, toast, onRead) {
       lastAcknowledgedId = throughId;
       if (root.isConnected) onRead?.(unread);
     } catch {
-      // Retry on the next refresh if the connection drops.
     } finally {
       markingRead = false;
     }

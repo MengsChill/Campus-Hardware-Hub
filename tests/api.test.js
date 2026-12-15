@@ -1,8 +1,3 @@
-/* ============================================================
-   API tests: escrow money flow, auth, paging.
-   Run: npm test   (uses a fresh temporary database)
-   ============================================================ */
-
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs   = require('node:fs');
@@ -12,7 +7,6 @@ const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chh-test-'));
 process.env.DATA_DIR   = path.join(tmp, 'data');
 process.env.UPLOAD_DIR = path.join(tmp, 'uploads');
-// Always use a fresh local database and local photo folder, never the real Supabase project.
 delete process.env.DATABASE_URL;
 delete process.env.SUPABASE_URL;
 delete process.env.NODE_ENV;
@@ -23,7 +17,6 @@ const { db, ready } = require('../server/db');
 const { addCredit, takeCredit, getBalance } = require('../server/wallet');
 const { adjustTrust } = require('../server/helpers');
 
-// The database starts empty, so the tests create their own accounts.
 const TEST_USERS = [
   { role: 'admin',   fullName: 'System Admin',  email: 'admin@admin.com',            password: 'Admin#Lab2026',  campusId: 'ADMIN001',   department: 'admin' },
   { role: 'student', fullName: 'Ahmad Ridhwan', email: 'ahmad@student.tarc.edu.my',  password: 'Borrow#Tools26', campusId: '21WMR12345', department: 'electrical' },
@@ -36,7 +29,6 @@ async function createTestUsers() {
                      VALUES (?, ?, ?, '011-12345678', ?, ?, ?)`,
       u.role, u.fullName, u.email, u.campusId, u.department, bcrypt.hashSync(u.password, 4));
   }
-  // Demo students start with RM 100 of Campus Credit.
   for (const student of await db.all("SELECT id FROM users WHERE role = 'student'")) {
     await addCredit(student.id, 10000);
   }
@@ -49,7 +41,6 @@ after(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-/** A signed-in client with its own cookie. */
 async function signIn(email, password) {
   const res = await fetch(base + '/api/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
@@ -67,7 +58,6 @@ async function signIn(email, password) {
 }
 
 const localDate = offset => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA');
-// Smallest byte sequence that passes the server's JPEG signature check.
 const PHOTO = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46]).toString('base64');
 
 let borrower, lender, admin, tool;
@@ -81,7 +71,6 @@ before(async () => {
   borrower = await signIn('ahmad@student.tarc.edu.my', 'Borrow#Tools26');
   lender   = await signIn('sara@student.tarc.edu.my', 'Lend#Gadget26');
   admin    = await signIn('admin@admin.com', 'Admin#Lab2026');
-  // The database starts empty, so the lender lists a few items first.
   const listing = name => ({
     name, category: 'computing', condition: 'good', description: 'Test listing created by the API tests.',
     specs: '', location: 'Block D, Library foyer', maxDays: 14, dailyRate: 4, deposit: 50,
@@ -217,7 +206,7 @@ test('pay with too little balance: refused and the booking stays unpaid', async 
   const loan = await book(1);
   const student = await db.get("SELECT id FROM users WHERE email = 'ahmad@student.tarc.edu.my'");
   const spare = (await getBalance(student.id)) - 1000;
-  await takeCredit(student.id, spare);   // leave only RM 10 in the wallet
+  await takeCredit(student.id, spare);
   const res = await borrower(`/api/loans/${loan.id}/pay`, {});
   assert.equal(res.status, 402);
   assert.equal(res.data.error, `Insufficient balance. You need RM ${((loan.cost.total - 1000) / 100).toFixed(2)} more. Top up your wallet.`);
@@ -225,7 +214,7 @@ test('pay with too little balance: refused and the booking stays unpaid', async 
   assert.equal(l.status, 'awaiting_payment');
   assert.equal(l.cost.escrow, 0);
   assert.equal(await getBalance(student.id), 1000, 'nothing was taken');
-  await addCredit(student.id, spare);    // put the balance back for the other tests
+  await addCredit(student.id, spare);
   assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
 });
 
@@ -258,7 +247,7 @@ test('paying and cancelling at the same moment never strands money in escrow', a
     borrower(`/api/loans/${loan.id}/cancel`, {}),
   ]);
   let { data: { loan: l } } = await borrower(`/api/loans/${loan.id}`);
-  if (l.status === 'pending') {            // payment won the race: cancelling now refunds it
+  if (l.status === 'pending') {
     assert.equal(l.cost.escrow, l.cost.total);
     assert.equal((await borrower(`/api/loans/${loan.id}/cancel`, {})).status, 200);
     ({ data: { loan: l } } = await borrower(`/api/loans/${loan.id}`));
@@ -279,28 +268,23 @@ test('the server refuses payment after the 30-minute window, even before the exp
 
 test('profile photo: upload, replace and remove', async () => {
   const fileOf = url => path.join(process.env.UPLOAD_DIR, url.replace('/uploads/', ''));
-  // Old files are deleted in the background, so give it a moment.
   const waitGone = async file => { for (let i = 0; i < 20 && fs.existsSync(file); i++) await new Promise(r => setTimeout(r, 10)); };
 
-  // Upload
   let res = await borrower('/api/me/avatar', { image: PHOTO });
   assert.equal(res.status, 200);
   const first = res.data.user.avatar;
   assert.match(first, /^\/uploads\/avatars\//);
   assert.ok(fs.existsSync(fileOf(first)), 'photo saved on disk');
 
-  // Replace: the new file is saved and the old one deleted
   res = await borrower('/api/me/avatar', { image: PHOTO });
   const second = res.data.user.avatar;
   assert.notEqual(second, first);
   await waitGone(fileOf(first));
   assert.ok(!fs.existsSync(fileOf(first)), 'old photo deleted');
 
-  // A file that is not really an image is rejected
   res = await borrower('/api/me/avatar', { image: 'data:image/jpeg;base64,' + Buffer.from('not a photo').toString('base64') });
   assert.equal(res.status, 400);
 
-  // Remove
   res = await borrower('/api/me/avatar', {}, 'DELETE');
   assert.equal(res.status, 200);
   assert.equal(res.data.user.avatar, null);
@@ -332,19 +316,16 @@ test('forgot password: email, ID and phone must all match, and guessing is locke
   }).then(async r => ({ status: r.status, data: await r.json() }));
   const daniel = await signIn('daniel@student.tarc.edu.my', 'Probe#Scope26');
 
-  // One wrong detail → the same generic answer, nothing changes.
   const wrong = await reset({ email: 'daniel@student.tarc.edu.my', campusId: '23WMR00000', phone: '011-12345678', password: 'Fresh#Start2026' });
   assert.equal(wrong.status, 400);
   assert.match(wrong.data.error, /do not match/);
 
-  // All three match (typed in a different format) → new password set, old sessions end.
   const ok = await reset({ email: 'Daniel@Student.tarc.edu.my', campusId: '23wmr77777', phone: '01112345678', password: 'Fresh#Start2026' });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.equal((await daniel('/api/me/profile')).status, 401);
   const again = await signIn('daniel@student.tarc.edu.my', 'Fresh#Start2026');
   assert.equal((await again('/api/me/password', { currentPassword: 'Fresh#Start2026', newPassword: 'Probe#Scope26' })).status, 200);
 
-  // Repeated guesses lock the email, whether or not an account exists.
   const guess = { email: 'nobody@student.tarc.edu.my', campusId: '21ABC12345', phone: '0123456789', password: 'Fresh#Start2026' };
   for (let i = 0; i < 4; i++) assert.equal((await reset(guess)).status, 400);
   assert.equal((await reset(guess)).status, 423);
@@ -447,7 +428,6 @@ test('contact admin from the sign-in page: no account needed, linked when the em
   assert.equal((await send({ name: 'Spam', email: 'spam@example.com', subject: 'x', message: 'y' })).status, 429);
 });
 
-/** A paid booking by `who` for `toolId`, starting tomorrow. */
 async function paidBooking(who, toolId, days = 2) {
   const created = await who('/api/loans', {
     toolId, startDate: localDate(1), endDate: localDate(1 + days),
@@ -511,7 +491,6 @@ test('dispute: the admin deducts from the deposit, refunds the rest and applies 
   assert.equal((await daniel('/api/auth/me')).data.user.trustPoints, trustBefore - 20, 'damage penalty applied');
 });
 
-
 test('listing prices: a blank price is an error, a typed RM 0 is allowed, at most 2 decimal places', async () => {
   const listing = (dailyRate, deposit) => lender('/api/tools', {
     name: 'Price check kit', category: 'others', condition: 'good', description: 'Checking how prices are read.',
@@ -562,7 +541,6 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
     'ahmad@student.tarc.edu.my'
   );
 
-  // This test lists its own three items, so earlier tests that remove listings cannot affect it.
   const tools = [];
   for (const name of ['Logic Analyser', 'Soldering Station', 'Bench Power Supply']) {
     const res = await lender('/api/tools', {
@@ -573,7 +551,6 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
     tools.push(res.data.tool);
   }
 
-  // Helper to create a booking using a selected hardware item.
   const makeBooking = async toolId => {
     const { status, data } = await borrower('/api/loans', {
       toolId,
@@ -588,16 +565,13 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
     return data.loan;
   };
 
-  // Create and pay for an existing booking.
   const paidLoan = await makeBooking(tools[0].id);
 
   const paid = await borrower(`/api/loans/${paidLoan.id}/pay`, {});
   assert.equal(paid.status, 200, JSON.stringify(paid.data));
 
-  // Create another booking which remains unpaid.
   const unpaidLoan = await makeBooking(tools[1].id);
 
-  // Exactly 50 points should not trigger the flag.
   await db.run(
     'UPDATE users SET trust_points = 50, flagged = 0 WHERE id = ?',
     student.id
@@ -606,14 +580,12 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
   const atThreshold = await borrower('/api/loans/eligibility');
   assert.equal(atThreshold.data.blocked, null);
 
-  // Drop the student's Trust Points from 50 to 49.
   await adjustTrust(
     student.id,
     -1,
     'Test: dropped below Trust Point threshold'
   );
 
-  // Verify automatic flagging.
   const flaggedUser = await db.get(
     'SELECT trust_points, flagged FROM users WHERE id = ?',
     student.id
@@ -622,7 +594,6 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
   assert.equal(flaggedUser.trust_points, 49);
   assert.ok(flaggedUser.flagged);
 
-  // Verify borrowing eligibility is blocked.
   const eligibility = await borrower('/api/loans/eligibility');
 
   assert.match(
@@ -630,7 +601,6 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
     /temporarily restricted/i
   );
 
-  // A flagged student cannot create another borrowing request.
   const blockedBooking = await borrower('/api/loans', {
     toolId: tools[2].id,
     startDate: localDate(1),
@@ -643,7 +613,6 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
   assert.equal(blockedBooking.status, 409);
   assert.match(blockedBooking.data.error, /temporarily restricted/i);
 
-  // A flagged student cannot pay for an existing unpaid booking.
   const walletBefore = await getBalance(student.id);
 
   const blockedPayment = await borrower(
@@ -660,12 +629,10 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
   assert.equal(stillUnpaid.data.loan.status, 'awaiting_payment');
   assert.equal(stillUnpaid.data.loan.cost.escrow, 0);
 
-  // A previously paid booking can still be accepted.
   const accepted = await lender(`/api/loans/${paidLoan.id}/accept`, {});
 
   assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
 
-  // Administrator reviews and clears the flag.
   const reviewed = await admin(
     `/api/admin/users/${student.id}/flag-review`,
     {
@@ -676,17 +643,14 @@ test('Trust Point threshold flags a student, blocks new borrowing and unpaid pay
 
   assert.equal(reviewed.status, 200, JSON.stringify(reviewed.data));
 
-  // Borrowing eligibility is restored.
   const restoredEligibility = await borrower('/api/loans/eligibility');
 
   assert.equal(restoredEligibility.data.blocked, null);
 
-  // The student can create a new booking again.
   const restoredLoan = await makeBooking(tools[2].id);
 
   assert.ok(restoredLoan.id);
 
-  // Clean up test bookings.
   await borrower(`/api/loans/${unpaidLoan.id}/cancel`, {
     reason: 'Test cleanup',
   });

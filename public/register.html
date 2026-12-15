@@ -10,11 +10,8 @@
 </head>
 <body class="auth-page">
 
-
-  <!-- Main Container -->
   <div class="auth-wrapper">
 
-    <!-- Left Panel -->
     <aside class="auth-left">
       <div class="brand">
         <h1 class="brand-name">Campus<br><span>Hardware Lending System</span></h1>
@@ -30,7 +27,6 @@
       </ul>
     </aside>
 
-    <!-- Right Panel – Register Form -->
     <main class="auth-right">
       <div class="auth-card auth-card--wide">
 
@@ -41,7 +37,6 @@
 
         <div class="form-alert" id="registerAlert" role="alert" hidden></div>
 
-        <!-- Account type -->
         <div class="role-tabs" id="roleTabs" role="tablist" aria-label="Account type">
           <button type="button" class="role-tab active" data-role="student" role="tab" aria-selected="true" onclick="switchRole(this)">
             Student
@@ -51,7 +46,6 @@
           </button>
         </div>
 
-        <!-- Admin code (admin only) -->
         <div class="admin-code" id="adminCodeBox" hidden>
           <div class="form-group" style="margin-bottom:0;">
             <label for="secretCode">Admin code</label>
@@ -66,7 +60,6 @@
 
         <form id="registerForm" onsubmit="handleRegister(event)" novalidate>
 
-          <!-- Personal details -->
           <fieldset class="form-section">
             <legend class="form-section-title">Personal details</legend>
 
@@ -97,7 +90,6 @@
             </div>
           </fieldset>
 
-          <!-- Campus details -->
           <fieldset class="form-section">
             <legend class="form-section-title">Campus details</legend>
 
@@ -120,7 +112,6 @@
             </div>
           </fieldset>
 
-          <!-- Security -->
           <fieldset class="form-section">
             <legend class="form-section-title">Security</legend>
 
@@ -166,7 +157,6 @@
 
   </div>
 
-  <!-- Success Modal -->
   <div class="modal-overlay" id="successModal">
     <div class="modal-card success-modal" role="dialog" aria-modal="true" aria-labelledby="successTitle">
       <div class="success-animation">
@@ -180,7 +170,6 @@
     </div>
   </div>
 
-  <!-- Toast Notification -->
   <div class="toast" id="toast" role="status"></div>
 
   <script src="js/password-rules.js"></script>

@@ -1,7 +1,3 @@
-/* ============================================================
-   Admin – Manage Tools (moderate posts)
-   ============================================================ */
-
 App.ready(async () => {
   const { esc } = App;
   const body = document.getElementById('toolsBody');
@@ -13,7 +9,7 @@ App.ready(async () => {
   try {
     const meta = await App.api('/api/tools/meta');
     category.insertAdjacentHTML('beforeend', Object.entries(meta.categories).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''));
-  } catch { /* optional */ }
+  } catch { }
 
   function row(tool) {
     return `

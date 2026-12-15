@@ -1,12 +1,3 @@
-/* ============================================================
-   Campus Hardware Lending System – Shared Account Field Rules
-   Loaded by the browser (window.FieldRules) and by the server
-   (require) so registration and profile forms are checked with
-   exactly the same rules on both sides.
-
-   Every check returns '' when the value is fine, or the message to show.
-   ============================================================ */
-
 (function (root) {
   const STUDENT_DOMAIN = '@student.tarc.edu.my';
   const STAFF_DOMAINS  = ['@tarc.edu.my', '@tarumt.edu.my'];
@@ -21,20 +12,16 @@
   const NAME_MIN = 3;
   const NAME_MAX = 80;
   const EMAIL_MAX = 120;
-  // Letters (any language) and the symbols used in Malaysian names: "Siti Aishah binti Ahmad",
-  // "Ravi a/l Kumar", "Lim Mei Ling @ Mary", "O'Neil", "Jean-Pierre", "Mohd. Faiz".
   const NAME_REGEX = /^[\p{L}][\p{L}\p{M} .'@/-]*$/u;
-  // One @, no spaces, a dot in the domain, no dots at the edges or in a row.
   const EMAIL_REGEX = /^[a-z0-9](?:[a-z0-9._%+-]*[a-z0-9])?@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
-  const STUDENT_ID_REGEX = /^\d{2}[A-Z]{3}\d{5}$/;      // e.g. 21WMR12345
-  const STAFF_ID_REGEX   = /^[A-Z]\d{4,9}$/;           // e.g. T98765432
+  const STUDENT_ID_REGEX = /^\d{2}[A-Z]{3}\d{5}$/;
+  const STAFF_ID_REGEX   = /^[A-Z]\d{4,9}$/;
 
   const clean = value => String(value ?? '').trim();
   const cleanName = value => clean(value).replace(/\s+/g, ' ');
   const normalizeEmail = value => clean(value).toLowerCase();
   const normalizeId = value => clean(value).replace(/\s+/g, '').toUpperCase();
 
-  /** Malaysian number → national form (0…) with separators removed, or null if not digits. */
   function nationalNumber(value) {
     const compact = clean(value).replace(/[\s().-]/g, '');
     if (!/^\+?\d+$/.test(compact)) return null;
@@ -42,7 +29,6 @@
     if (compact.startsWith('60')) return '0' + compact.slice(2);
     return compact;
   }
-  // 011 and 015 numbers have 8 digits after the prefix; other 01x mobiles have 7.
   const isMobile   = n => /^01(?:[15]\d{8}|[02-46-9]\d{7})$/.test(n);
   const isLandline = n => /^0[3-9]\d{7,8}$/.test(n);
 

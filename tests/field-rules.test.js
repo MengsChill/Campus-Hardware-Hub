@@ -1,7 +1,3 @@
-/* ============================================================
-   Account field rules (shared by the browser and the server).
-   ============================================================ */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const R = require('../public/js/field-rules.js');

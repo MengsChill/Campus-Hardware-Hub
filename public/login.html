@@ -10,11 +10,8 @@
 </head>
 <body class="auth-page">
 
-
-  <!-- Main Container -->
   <div class="auth-wrapper">
 
-    <!-- Left Panel -->
     <aside class="auth-left">
       <div class="brand">
         <h1 class="brand-name">Campus<br><span>Hardware Lending System</span></h1>
@@ -34,7 +31,6 @@
       </div>
     </aside>
 
-    <!-- Right Panel – Login Form -->
     <main class="auth-right">
       <div class="auth-card">
 
@@ -47,7 +43,6 @@
 
         <form id="loginForm" onsubmit="handleLogin(event)" novalidate>
 
-          <!-- Email Field -->
           <div class="form-group">
             <label for="userEmail">Email address</label>
             <div class="input-wrapper">
@@ -64,7 +59,6 @@
             <span class="error-msg" id="userEmailErr" aria-live="polite"></span>
           </div>
 
-          <!-- Password Field -->
           <div class="form-group">
             <div class="label-row">
               <label for="password">Password</label>
@@ -86,7 +80,6 @@
             <span class="error-msg" id="passwordErr" aria-live="polite"></span>
           </div>
 
-          <!-- Remember -->
           <div class="form-row-inline">
             <label class="checkbox-label">
               <input type="checkbox" id="rememberMe" />
@@ -95,7 +88,6 @@
             </label>
           </div>
 
-          <!-- Submit -->
           <button type="submit" class="btn-primary btn-full" id="loginBtn">
             <span class="btn-text">Sign in</span>
           </button>
@@ -112,7 +104,6 @@
 
       </div>
 
-      <!-- Footer note -->
       <p class="auth-footer-note">
         &copy; 2026 Campus Hardware Lending System
       </p>
@@ -120,7 +111,6 @@
 
   </div>
 
-  <!-- Forgot Password Modal -->
   <div class="modal-overlay" id="forgotModal" onclick="closeForgotModal(event)">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
       <button class="modal-close" onclick="hideForgotModal()" aria-label="Close">&times;</button>
@@ -165,7 +155,6 @@
     </div>
   </div>
 
-  <!-- Contact Admin Modal -->
   <div class="modal-overlay" id="contactModal" onclick="if (event.target === this) hideContactModal()">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="contactTitle">
       <button class="modal-close" onclick="hideContactModal()" aria-label="Close">&times;</button>
@@ -201,7 +190,6 @@
     </div>
   </div>
 
-  <!-- Toast Notification -->
   <div class="toast" id="toast" role="status"></div>
 
   <script src="js/password-rules.js"></script>

@@ -1,7 +1,3 @@
-/* ============================================================
-   Notifications
-   ============================================================ */
-
 App.ready(async () => {
   const { esc } = App;
   const list = document.getElementById('notifPageList');

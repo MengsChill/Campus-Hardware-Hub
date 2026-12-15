@@ -1,7 +1,3 @@
-/* ============================================================
-   History & Reviews – finished bookings on both sides
-   ============================================================ */
-
 App.ready(async () => {
   const list = document.getElementById('historyList');
   const tabs = document.getElementById('historyTabs');

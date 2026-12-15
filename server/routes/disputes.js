@@ -1,8 +1,3 @@
-/* ============================================================
-   Module 5 – Dispute & Damage Management (DDM)
-   open → resolved (admin decision) | dismissed (invalid) | settled (parties agreed)
-   ============================================================ */
-
 const express = require('express');
 const { db } = require('../db');
 const {
@@ -32,7 +27,6 @@ const DISPUTE_SELECT = `
   JOIN users f ON f.id = d.filed_by
   LEFT JOIN users a ON a.id = d.decided_by`;
 
-/** Which side of the booking a user is on: 'lender', 'borrower' or 'admin'. */
 function sideOf(row, userId) {
   if (userId === row.owner_id) return 'lender';
   if (userId === row.borrower_id) return 'borrower';
@@ -70,7 +64,7 @@ const getRow = id => db.get(`${DISPUTE_SELECT} WHERE d.id = ?`, Number(id));
 async function saveEvidence(disputeId, userId, images) {
   if (!Array.isArray(images)) return 0;
   if (images.length > MAX_EVIDENCE) fail(400, `Attach at most ${MAX_EVIDENCE} photos.`);
-  const paths = await Promise.all(images.map(img => saveImage(img, 'evidence')));   // validate all before inserting
+  const paths = await Promise.all(images.map(img => saveImage(img, 'evidence')));
   for (const p of paths) await db.run('INSERT INTO dispute_evidence (dispute_id, user_id, path) VALUES (?, ?, ?)', disputeId, userId, p);
   return paths.length;
 }
@@ -78,7 +72,6 @@ async function saveEvidence(disputeId, userId, images) {
 const event = (disputeId, actorId, action, note = null) =>
   db.run('INSERT INTO dispute_events (dispute_id, actor_id, action, note) VALUES (?, ?, ?, ?)', disputeId, actorId, action, note);
 
-/* ── Read ─────────────────────────────────────────── */
 router.get('/', requireAuth, handle(async (req, res) => {
   const where = [];
   const params = [];
@@ -105,13 +98,11 @@ router.get('/:id', requireAuth, handle(async (req, res) => {
   res.json({ dispute });
 }));
 
-/* ── Create (lender files a claim) ────────────────── */
 router.post('/', requireStudent, handle(async (req, res) => {
   const loan = await getLoanRow(req.body?.loanId);
   if (!loan || loan.owner_id !== req.user.id) fail(404, 'Booking not found.');
   const type = String(req.body?.type || '');
   const overdue = loan.status === 'active' && loan.end_date < today();
-  // Which claim types make sense depends on where the booking is.
   let allowed = [];
   if (loan.status === 'return_pending') allowed = ['damage', 'lost'];
   else if (overdue)                     allowed = ['not_returned', 'lost'];
@@ -141,7 +132,6 @@ router.post('/', requireStudent, handle(async (req, res) => {
   res.status(201).json({ message: 'Claim filed. The deposit stays in escrow until an admin decides.', id: disputeId });
 }));
 
-/* ── Statements & extra evidence from either party ── */
 router.post('/:id/statements', requireStudent, handle(async (req, res) => {
   const row = await getRow(req.params.id);
   if (!row || ![row.borrower_id, row.owner_id].includes(req.user.id)) fail(404, 'Dispute not found.');
@@ -159,19 +149,12 @@ router.post('/:id/statements', requireStudent, handle(async (req, res) => {
   res.json({ message: 'Statement added.' });
 }));
 
-/* ── Admin decisions ──────────────────────────────── */
-/**
- * Close an open dispute and settle the deposit still held in escrow.
- *   resolved  → admin's deduction; Trust Point penalty if a violation is confirmed
- *   settled   → the deduction both parties agreed; no penalty
- *   dismissed → nothing deducted; the whole deposit goes back to the borrower
- */
 async function decide(req, status) {
   const row = await getRow(req.params.id);
   if (!row) fail(404, 'Dispute not found.');
   if (row.status !== 'open') fail(409, 'This dispute has already been decided.');
 
-  const held = row.held;   // money still in escrow for this booking (the deposit)
+  const held = row.held;
   let deduction = 0;
   if (status !== 'dismissed') {
     deduction = Math.round(Number(req.body?.deduction) * 100);

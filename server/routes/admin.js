@@ -1,10 +1,3 @@
-/* ============================================================
-   Admin routes: users (flag review, suspend / reactivate / restore) and reports.
-   Listing moderation: /api/tools?scope=all + DELETE /api/tools/:id
-   Bookings oversight: /api/loans?as=all + POST /api/loans/:id/void
-   Disputes: /api/disputes
-   ============================================================ */
-
 const express = require('express');
 const { db } = require('../db');
 const { config, CATEGORIES, COMMITTED, sqlList, today, cleanText, fail, handle, count, publicUser, requireAdmin, notify } = require('../helpers');
@@ -13,7 +6,6 @@ const { serializeLoans, LOAN_SELECT } = require('./loans');
 const router = express.Router();
 router.use(requireAdmin);
 
-/* ── Users ────────────────────────────────────────── */
 router.get('/users', handle(async (req, res) => {
   const where = [];
   const params = [];
@@ -52,10 +44,9 @@ async function getTarget(req) {
 
 const suspend = async user => {
   await db.run("UPDATE users SET status = 'suspended', flagged = 0 WHERE id = ?", user.id);
-  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);   // force sign-out
+  await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
 };
 
-// Flagged account review: suspend, or clear the flag and keep the account active.
 router.post('/users/:id/flag-review', handle(async (req, res) => {
   const user = await getTarget(req);
   if (!user.flagged) fail(409, 'This account is not flagged.');
@@ -81,7 +72,6 @@ router.post('/users/:id/status', handle(async (req, res) => {
   res.json({ message: status === 'suspended' ? `${user.full_name} has been suspended and signed out.` : `${user.full_name} has been reactivated.` });
 }));
 
-/* ── Reports ──────────────────────────────────────── */
 router.get('/reports', handle(async (req, res) => {
   const sum = type => count('SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE type = ?', type);
 

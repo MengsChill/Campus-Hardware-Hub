@@ -1,7 +1,3 @@
-/* ============================================================
-   My Bookings – hardware you are renting (borrower side)
-   ============================================================ */
-
 App.ready(async () => {
   const list = document.getElementById('loanList');
   const tabs = document.getElementById('loanTabs');

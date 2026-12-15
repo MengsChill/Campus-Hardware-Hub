@@ -1,7 +1,3 @@
-/* ============================================================
-   Contact Admin – students ask questions, admins reply.
-   ============================================================ */
-
 const SUPPORT_STATUS = {
   open:     ['badge-orange', 'Waiting for admin'],
   resolved: ['badge-green',  'Answered'],

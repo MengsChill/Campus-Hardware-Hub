@@ -1,8 +1,3 @@
-/* ============================================================
-   Module 1 – User Authentication & Profile (UAP): profile side
-   Also: notifications, badge counts, dashboard, public profiles.
-   ============================================================ */
-
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const { db, BCRYPT_ROUNDS } = require('../db');
@@ -23,12 +18,9 @@ const freshUser = id => db.get('SELECT * FROM users WHERE id = ?', id);
 const trustHistory = (userId, limit = 50) => db.all(`SELECT delta, balance, reason, created_at AS "createdAt" FROM trust_events
                                                     WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userId, limit);
 
-// Bookings waiting for the lender: a reply, a handover or a return inspection.
 const INCOMING_SQL = "SELECT COUNT(*) AS n FROM loans WHERE owner_id = ? AND ((status = 'pending' AND awaiting = 'lender') OR status IN ('confirmed', 'return_pending'))";
-// Money paid out to a lender: rental fees plus deposit deductions.
 const EARNINGS_SQL = "SELECT COALESCE(SUM(amount), 0) AS n FROM transactions WHERE user_id = ? AND type IN ('release_fee', 'deposit_deduction')";
 
-/* ── Read: own profile ────────────────────────────── */
 router.get('/profile', requireAuth, handle(async (req, res) => {
   const id = req.user.id;
   res.json({
@@ -46,7 +38,6 @@ router.get('/profile', requireAuth, handle(async (req, res) => {
   });
 }));
 
-/* ── Update ───────────────────────────────────────── */
 router.put('/profile', requireAuth, handle(async (req, res) => {
   const fullName   = FieldRules.cleanName(req.body?.fullName);
   const phone      = String(req.body?.phone ?? '').trim();
@@ -89,7 +80,6 @@ router.post('/password', requireAuth, handle(async (req, res) => {
   res.json({ message: 'Password changed. Other devices have been signed out.' });
 }));
 
-/* ── Delete: deactivate own account ───────────────── */
 async function deactivationBlockers(userId) {
   const reasons = [];
   const open = await count(`SELECT COUNT(*) AS n FROM loans WHERE (borrower_id = ? OR owner_id = ?) AND status IN (${sqlList(OPEN)})`, userId, userId);
@@ -116,11 +106,10 @@ router.post('/deactivate', requireAuth, handle(async (req, res) => {
   res.json({ message: 'Your account has been deactivated.' });
 }));
 
-/* ── Notifications ────────────────────────────────── */
 const notifRow = n => ({ id: n.id, title: n.title, body: n.body, link: n.link, read: !!n.is_read, createdAt: n.created_at });
 
 router.get('/notifications', requireAuth, handle(async (req, res) => {
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));   // a negative LIMIT would crash the query
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
   res.json({
     notifications: (await db.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?', req.user.id, limit)).map(notifRow),
     unread: await count('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0', req.user.id),
@@ -135,7 +124,6 @@ router.post('/notifications/:id/read', requireAuth, handle(async (req, res) => {
   res.json({ ok: true });
 }));
 
-/* ── Sidebar badge counts ─────────────────────────── */
 router.get('/counts', requireAuth, handle(async (req, res) => {
   const id = req.user.id;
   const isAdmin = req.user.role === 'admin';
@@ -151,7 +139,6 @@ router.get('/counts', requireAuth, handle(async (req, res) => {
   });
 }));
 
-/* ── Dashboard summary ────────────────────────────── */
 const ACTIVITY_SELECT = `
   SELECT e.action, e.note, e.created_at AS "createdAt", e.loan_id AS "loanId", a.full_name AS actor, t.name AS tool
   FROM loan_events e JOIN loans l ON l.id = e.loan_id JOIN tools t ON t.id = l.tool_id LEFT JOIN users a ON a.id = e.actor_id`;
@@ -203,7 +190,6 @@ router.get('/dashboard', requireAuth, handle(async (req, res) => {
   });
 }));
 
-/* ── Public profiles (/api/users/:id) ─────────────── */
 usersRouter.get('/:id', requireAuth, handle(async (req, res) => {
   const row = await freshUser(Number(req.params.id));
   if (!row) fail(404, 'User not found.');

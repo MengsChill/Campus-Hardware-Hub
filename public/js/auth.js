@@ -1,12 +1,5 @@
-/* ============================================================
-   Campus Hardware Lending System – Auth Shared JS
-   Talks to the Express API in server.js (cookies are HttpOnly,
-   so the browser never stores passwords or session tokens).
-   ============================================================ */
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/* ── API helper ───────────────────────────────────── */
 async function apiRequest(url, data, method) {
   const verb = method || (data ? 'POST' : 'GET');
   let res;
@@ -21,20 +14,15 @@ async function apiRequest(url, data, method) {
     throw new Error('Cannot reach the server. Make sure it is running with "npm run dev".');
   }
   let body = {};
-  try { body = await res.json(); } catch { /* empty or non-JSON response */ }
+  try { body = await res.json(); } catch { }
   return { ok: res.ok, status: res.status, data: body };
 }
 
-/* ── Session change broadcast ─────────────────────── */
-// All tabs share one sign-in cookie. When someone signs in or out in one tab,
-// tell the other open tabs so they reload as the new account instead of
-// mixing the old page with the new account's data.
 const SESSION_EVENT_KEY = 'chh_session_changed';
 function announceSessionChange() {
-  try { localStorage.setItem(SESSION_EVENT_KEY, String(Date.now())); } catch { /* storage unavailable */ }
+  try { localStorage.setItem(SESSION_EVENT_KEY, String(Date.now())); } catch { }
 }
 
-/* ── Shared Utilities ─────────────────────────────── */
 function showToast(message, type = 'default') {
   const toast = document.getElementById('toast');
   if (!toast) return;
@@ -86,18 +74,10 @@ function showAlert(id, message, type = 'error') {
   box.hidden = false;
 }
 
-/* ── Password feedback (unmet rules shown in red under the box) ─── */
-/** Every unmet password rule, one per line, or '' when the password is fine. */
 function passwordErrors(password, context) {
   return PasswordRules.validate(password, context).errors.join('\n');
 }
 
-/**
- * Rules only appear after the form is submitted. Once they are showing, keep them
- * up to date while the user fixes the password, and clear them when all are met.
- * @param {HTMLInputElement} input
- * @param {Function} getContext - returns { email, fullName } for personal-info checks
- */
 function bindPasswordFeedback(input, getContext) {
   if (!input) return () => {};
   const update = () => {
@@ -109,7 +89,6 @@ function bindPasswordFeedback(input, getContext) {
   return update;
 }
 
-/* ── Caps Lock warning ────────────────────────────── */
 function bindCapsLockWarnings() {
   document.querySelectorAll('.caps-warning').forEach(warning => {
     const input = document.getElementById(warning.dataset.for);
@@ -121,7 +100,6 @@ function bindCapsLockWarnings() {
   });
 }
 
-/* ── LOGIN FORM ───────────────────────────────────── */
 function validateLoginEmail(email) {
   if (!email) return 'Please enter your email address.';
   if (!EMAIL_REGEX.test(email)) return 'Please enter a valid email address.';
@@ -178,8 +156,6 @@ async function handleLogin(e) {
   }
 }
 
-/* ── FORGOT PASSWORD ──────────────────────────────── */
-// The user proves who they are with the email, ID and phone number from registration.
 const RESET_FIELDS = ['resetEmail', 'resetCampusId', 'resetPhone', 'resetPassword', 'resetConfirm'];
 
 function showForgotModal() {
@@ -211,7 +187,6 @@ async function submitPasswordReset(e) {
   if (!confirm) confirmError = 'Please confirm your new password.';
   else if (confirm !== password) confirmError = 'Passwords do not match.';
 
-  // Check the form in the browser first; the server checks everything again.
   const errors = {
     resetEmail:    validateLoginEmail(email),
     resetCampusId: value('resetCampusId') ? '' : 'Enter your Student or Staff ID.',
@@ -246,7 +221,6 @@ async function submitPasswordReset(e) {
   }
 }
 
-/* ── CONTACT ADMIN (from the sign-in page) ────────── */
 const CONTACT_FIELDS = ['contactName', 'contactEmail', 'contactSubject', 'contactMessage'];
 
 function showContactModal() {
@@ -297,7 +271,6 @@ async function submitContact(e) {
   }
 }
 
-/* ── Page setup ───────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   bindCapsLockWarnings();
 
@@ -308,11 +281,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const emailInput = document.getElementById('userEmail');
   const pwInput    = document.getElementById('password');
-  if (!emailInput || !pwInput) return;   // not the login page
+  if (!emailInput || !pwInput) return;
 
-  // Always start with an empty email box so the placeholder shows.
-  // Clear the email older versions saved to this browser.
-  try { localStorage.removeItem('chh_remembered_email'); } catch { /* storage unavailable */ }
+  try { localStorage.removeItem('chh_remembered_email'); } catch { }
   emailInput.value = '';
   emailInput.focus();
 
@@ -323,17 +294,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pwInput.value) clearError('password', false);
   });
 
-  // Show unmet password rules live once they have appeared.
   bindPasswordFeedback(document.getElementById('resetPassword'), () => ({ email: document.getElementById('resetEmail').value.trim() }));
 
-  // Session expired / logged out notices passed from other pages
   const params = new URLSearchParams(window.location.search);
   if (params.get('registered')) showAlert('loginAlert', 'Account created successfully. Please sign in.', 'success');
   if (params.get('loggedout'))  showAlert('loginAlert', 'You have been signed out.', 'success');
   if (params.get('expired'))    showAlert('loginAlert', 'Your session has expired. Please sign in again.', 'warning');
   if (params.get('deactivated')) showAlert('loginAlert', 'Your account has been deactivated. Contact the system admin if you want it restored.', 'success');
 
-  // Show each notice once: drop the flag from the URL so a refresh, a bookmark
-  // or the address-bar suggestion doesn't bring the message back.
   if (window.location.search) history.replaceState(null, '', window.location.pathname + window.location.hash);
 });

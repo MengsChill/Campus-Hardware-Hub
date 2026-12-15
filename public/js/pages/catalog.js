@@ -1,7 +1,3 @@
-/* ============================================================
-   Browse Hardware (Module 2 – read, search, filter)
-   ============================================================ */
-
 App.ready(async user => {
   const params = new URLSearchParams(location.search);
   const grid = document.getElementById('toolGrid');
@@ -17,7 +13,7 @@ App.ready(async user => {
     category.insertAdjacentHTML('beforeend', Object.entries(meta.categories).map(([k, v]) => `<option value="${k}">${App.esc(v)}</option>`).join(''));
     condition.insertAdjacentHTML('beforeend', Object.entries(meta.conditions).map(([k, v]) => `<option value="${k}">${App.esc(v)}</option>`).join(''));
     if (params.get('category')) category.value = params.get('category');
-  } catch { /* filters still work */ }
+  } catch { }
 
   const PAGE_SIZE = 24;
   let shown = 0;
@@ -36,7 +32,7 @@ App.ready(async user => {
     el('loadMoreWrap').hidden = true;
     try {
       const { tools, total: count } = await App.api('/api/tools?' + currentQuery());
-      if (id !== requestId) return;               // a newer search has started
+      if (id !== requestId) return;
       total = count;
       shown = tools.length;
       el('resultCount').textContent = App.plural(total, 'item');

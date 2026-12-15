@@ -1,7 +1,3 @@
-/* ============================================================
-   Admin – All Bookings (oversight, void meetups that never happened)
-   ============================================================ */
-
 App.ready(async () => {
   const list = document.getElementById('bookingList');
   const status = document.getElementById('statusFilter');

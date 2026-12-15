@@ -1,14 +1,10 @@
-/* ============================================================
-   My Listings (Module 2) – add, edit, maintenance status, remove
-   ============================================================ */
-
 App.ready(async () => {
   const { esc } = App;
   const list = document.getElementById('myToolsList');
   let meta = { categories: {}, conditions: {}, maxLoanDays: 14, maxDailyRate: 200, maxDeposit: 2000, maxPhotos: 5 };
   let tools = [];
 
-  try { meta = await App.api('/api/tools/meta'); } catch { /* defaults above */ }
+  try { meta = await App.api('/api/tools/meta'); } catch { }
 
   function card(tool) {
     const onLoan = tool.availability === 'on_loan';

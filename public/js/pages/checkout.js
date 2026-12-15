@@ -1,8 +1,3 @@
-/* ============================================================
-   Checkout – pay for a booking with Campus Credit (Module 3)
-   No real money moves: the wallet is simulated.
-   ============================================================ */
-
 App.ready(async () => {
   const { esc } = App;
   const root = document.getElementById('checkout');
@@ -10,14 +5,13 @@ App.ready(async () => {
   if (!id) { root.innerHTML = App.emptyState('No booking selected.', '<a href="my-loans.html" class="btn-primary">My Bookings</a>'); return; }
 
   let loan, wallet;
-  let timer = null;   // payment countdown
+  let timer = null;
   try {
     [{ loan }, wallet] = await Promise.all([App.api(`/api/loans/${id}`), App.api('/api/wallet')]);
   } catch (err) { root.innerHTML = App.emptyState(err.message); return; }
 
   if (loan.viewerRole !== 'borrower') { root.innerHTML = App.emptyState('Only the borrower can pay for this booking.'); return; }
   if (loan.status !== 'awaiting_payment') {
-    // Already paid → show the success card; closed (cancelled, declined, voided) → say it is no longer active.
     const closed = ['cancelled', 'declined', 'voided'].includes(loan.status);
     renderDone(closed ? null : loan);
     return;
@@ -60,7 +54,6 @@ App.ready(async () => {
       </section>
     </div>`;
 
-  // Countdown for the payment window
   const timerEl = root.querySelector('#payTimer');
   const tick = () => {
     const left = Math.max(0, deadline - Date.now());
@@ -73,7 +66,6 @@ App.ready(async () => {
   tick();
   timer = setInterval(tick, 1000);
 
-  // Pay: the server takes the total from the wallet and holds it in escrow.
   root.querySelector('#payBtn').addEventListener('click', async e => {
     await App.withLoading(e.currentTarget, async () => {
       try {
@@ -93,7 +85,7 @@ App.ready(async () => {
   });
 
   function renderDone(paid, reference) {
-    clearInterval(timer);   // the countdown's elements are about to be replaced
+    clearInterval(timer);
     App.refreshCounts();
     root.innerHTML = paid ? `
       <div class="dash-card pay-success">

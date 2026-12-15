@@ -1,8 +1,3 @@
-/* ============================================================
-   Wallet – Campus Credit balance, simulated top-up and history.
-   ============================================================ */
-
-// What each ledger row means for the person viewing their own wallet.
 const WALLET_LABEL = {
   topup:             'Top-up',
   payment:           'Paid into escrow',
@@ -16,7 +11,6 @@ App.ready(async () => {
   const balanceEl = document.getElementById('walletBalance');
   const historyEl = document.getElementById('walletHistory');
 
-  // Draw one history row. Only a payment takes money out; everything else adds money.
   function historyRow(item) {
     const sign = item.type === 'payment' ? '−' : '+';
     const details = [item.reference, App.fmtDateTime(item.createdAt)];
@@ -28,7 +22,6 @@ App.ready(async () => {
       </li>`;
   }
 
-  // Load the balance and history from the server and show them.
   async function load() {
     historyEl.innerHTML = App.loading();
     try {
@@ -44,7 +37,6 @@ App.ready(async () => {
     }
   }
 
-  // Top-up buttons: send the chosen amount, then reload the page data.
   document.getElementById('topupButtons').addEventListener('click', async e => {
     const button = e.target.closest('[data-amount]');
     if (!button) return;
